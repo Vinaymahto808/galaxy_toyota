@@ -1,0 +1,52 @@
+# PUBLIC repo (github.com/Vinaymahto808/galaxy_toyota), code only (owner 2026-12-08).
+# Allow-list: everything is ignored, then only source code is let back in.
+/*
+!/.gitignore
+!/README.md
+!/pyproject.toml
+!/run_toyota.ps1
+!/docs/
+!/human_bot/
+
+# never: secrets, customer data, runtime state
+.env
+.env.*
+!.env.example
+/human_bot/data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.jsonl
+*.log
+
+# never: third-party / licensed assets, models, media (Neha's face, voice, LAM weights)
+/human_bot/web/vendor/
+*.zip
+*.glb
+*.onnx
+*.pt
+*.pth
+*.safetensors
+*.bin
+*.npy
+*.npz
+*.wav
+*.mp3
+*.ogg
+*.webm
+*.mp4
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+
+# build / cache / backups
+node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.bak
+*.bak_*
+*.bak.*
+*.before_*.bak

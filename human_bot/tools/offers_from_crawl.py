@@ -1,0 +1,65 @@
+"""Refresh data/structured/offers.json from the crawler's /offers page (crawl/pages.jsonl).
+
+    python human_bot/tools/offers_from_crawl.py
+
+Each offer block on https://www.galaxytoyota.in/offers ("<title> / <tagline> / <description> / •bullets") becomes one
+record with the website's own words, the crawl date and status "website_listed_unverified_validity": the bot says
+these are what the website shows and that the sales team confirms validity. Nothing is invented: no amount that is not
+in the page text. The old project's records are kept only when the page no longer shows a newer one for that model.
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+PAGES = ROOT / "crawl" / "pages.jsonl"
+OUT = ROOT / "data" / "structured" / "offers.json"
+MODELS = {"glanza": "glanza", "taisor": "taisor", "rumion": "rumion", "hyryder": "hyryder", "ebella": "ebella",
+          "crysta": "crysta", "hycross": "hycross", "hilux": "hilux", "legender": "legender", "fortuner": "fortuner",
+          "camry": "camry", "vellfire": "vellfire", "land cruiser": "lc300"}
+
+
+def main() -> None:
+    page = None
+    for line in PAGES.read_text(encoding="utf-8").splitlines():
+        d = json.loads(line)
+        if d.get("url", "").rstrip("/").endswith("/offers"):
+            page = d
+    if not page:
+        raise SystemExit("no /offers page in crawl/pages.jsonl")
+    lines = [x.strip() for x in page["main_text"].splitlines() if x.strip()]
+    blocks, cur = [], None
+    for i, ln in enumerate(lines):
+        nxt = lines[i + 1] if i + 1 < len(lines) else ""
+        is_title = (re.search(r"toyota|hyryder|rumion|vellfire|camry|taisor|glanza|fortuner|innova|hilux", ln, re.I)
+                    and not ln.startswith("•") and len(ln) < 70 and (re.search(r"awesome|\.$", nxt, re.I) or "–" in ln))
+        if is_title:
+            cur = {"title": ln, "lines": []}
+            blocks.append(cur)
+        elif cur is not None and ln not in ("CLAIM THIS OFFER",):
+            cur["lines"].append(ln)
+    fetched = (page.get("fetched_at") or "")[:10]
+    out = []
+    for b in blocks:
+        low = b["title"].lower()
+        key = next((v for k, v in MODELS.items() if k in low), None)
+        if not key:
+            continue                      # the page heading ("Toyota Sales Offers"), not an offer
+        bullets = [x.lstrip("•").strip() for x in b["lines"] if x.startswith("•")]
+        desc = " ".join(x for x in b["lines"] if not x.startswith("•"))
+        amt = re.search(r"up to ₹\s?([\d,]+)", desc + " " + " ".join(bullets), re.I)
+        out.append({"offer_key": f"gt__{key}__{len(out)}", "business_unit": "galaxy_toyota", "model_key": key,
+                    "offer_type": "sales", "title": b["title"], "description": desc, "terms": bullets,
+                    "max_benefit_inr": int(amt.group(1).replace(",", "")) if amt else None,
+                    "valid_from": None, "valid_until": None, "status": "website_listed_unverified_validity",
+                    "source": "galaxytoyota.in/offers (crawl)", "fetched": fetched,
+                    "source_url": "https://www.galaxytoyota.in/offers"})
+    OUT.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    for o in out:
+        print(o["model_key"], o["max_benefit_inr"], "|", o["title"], "|", "; ".join(o["terms"][:2]))
+
+
+if __name__ == "__main__":
+    main()

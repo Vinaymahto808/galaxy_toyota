@@ -1,0 +1,14 @@
+{
+  "private": true,
+  "scripts": {
+    "build:anam": "esbuild web/anam-avatar.js --bundle --platform=browser --format=esm --minify --outfile=web/anam-avatar.bundle.js",
+    "build:simli": "esbuild web/simli-avatar.js --bundle --platform=browser --format=esm --outfile=web/simli-avatar.bundle.js"
+  },
+  "dependencies": {
+    "@anam-ai/js-sdk": "4.29.3",
+    "simli-client": "^3.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

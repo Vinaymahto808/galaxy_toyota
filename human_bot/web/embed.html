@@ -126,6 +126,9 @@
      rigid pose, sway, breathe and gesture transforms are pinned (!important beats the animations, which keep running
      so their animationend still chains the card's states) */
   .stage.m3d .sway, .stage.m3d .breathe, .stage.m3d .nod, .stage.m3d .gest { transform:none !important; transition:none !important; }
+  /* M3 head clips stay aligned; movement is isolated to the separate torso plate. */
+  .stage.m3d .bodyplate { animation:m3BodyIdle 4.6s ease-in-out infinite; }
+  .stage.m3d.talking .bodyplate { animation:m3BodyTalk 2.8s ease-in-out infinite; }
   /* first face (QA v7: 6.3 s): the moving-head clip shows as soon as it plays, without waiting for the puppet's assets */
   .stage.m3d video.rx.m3v { display:block; transition:none; pointer-events:none; }
   .stage.m3d video.rx.m3v.on { opacity:1; }
@@ -143,6 +146,12 @@
      moving-head take, the live lip and lid layers under it are faded out (opacity, not display/visibility: they keep
      decoding and their frame callbacks keep firing, so the hand-back at the clip's end is instant) */
   .stage.tvon video.rx.m3v, .stage.tvon canvas.liplayer, .stage.tvon canvas.eyelayer { opacity:0 !important; }
+  /* ?face=v2 speaking motion (FW in the script): the take is drawn by the fv2w WebGL canvas (same box / 1.06 scale as the
+     take); the <video>s stay rendered at opacity 0 so they keep decoding and their frame callbacks keep firing */
+  .stage canvas.fv2w { position:absolute; inset:0; width:100%; height:100%; transform:scale(1.06); pointer-events:none; display:none; }
+  .stage.fv2w canvas.fv2w { display:block; }
+  .stage.fv2w video.rx.m3v, .stage.fv2w video.rx.m3v.on { opacity:0 !important; }
+  .stage.fv2w .bodyplate { animation:none !important; }
   .stage.puppet video.tbv, .stage video.tbv { display:block; position:absolute; left:0; top:0; width:2px; height:2px; opacity:0; pointer-events:none; transform:none; }
   /* gesture animations for puppet mode (the clip sets use videos instead) */
   .gest.g-nod    { animation:gNod 1.1s ease-in-out 2; }
@@ -174,7 +183,9 @@
   .stage.talking .breathe { animation-duration:3.2s; }
   @keyframes sway { 0%,100%{transform:translate(-0.6%,0) rotate(-0.35deg)} 50%{transform:translate(0.6%,0.3%) rotate(0.35deg)} }
   @keyframes breathe { 0%,100%{transform:scale(1) translateY(0)} 50%{transform:scale(1.014) translateY(-0.25%)} }
-  @media (prefers-reduced-motion: reduce) { .stage .sway, .stage .breathe, .stage .gest { animation:none !important; } .stage .nod { transform:none; } }
+  @keyframes m3BodyIdle { 0%,100%{transform:scale(1.06) translateY(0)} 50%{transform:scale(1.06) translateY(-0.22%)} }
+  @keyframes m3BodyTalk { 0%,100%{transform:scale(1.06) rotate(-0.4deg)} 50%{transform:scale(1.06) translateY(-0.55%) rotate(0.4deg)} }
+  @media (prefers-reduced-motion: reduce) { .stage .sway, .stage .breathe, .stage .gest, .stage .bodyplate { animation:none !important; } .stage .nod { transform:none; } }
   .stage:after { content:""; position:absolute; left:0; right:0; bottom:0; height:46%; background:linear-gradient(180deg, rgba(6,12,20,0), rgba(6,12,20,.82)); pointer-events:none; }
   .chips { position:absolute; left:10px; top:46px; z-index:2; display:flex; gap:6px; }
   .chips #emo { display:none; } /* emotion/gesture tag is for the avatar dev view (index.html), not customers */
@@ -200,6 +211,7 @@
   .msg.acts a.act { pointer-events:auto; display:inline-block; padding:7px 12px; border-radius:18px; background:#fff; color:#111;
                     font-weight:600; font-size:12px; line-height:1.2; text-decoration:none; text-shadow:none; box-shadow:0 1px 6px rgba(0,0,0,.35); }
   .msg.acts a.act.whatsapp { background:#25d366; color:#fff; }
+  .msg.acts a.act.call { background:#1a73e8; color:#fff; }
   .msg.bc { align-self:flex-start; color:rgba(255,255,255,.6); font-style:italic; font-size:10.5px; }
   .typing { align-self:flex-start; display:flex; gap:4px; padding:4px 0; }
   .typing i { width:5px; height:5px; border-radius:50%; background:#dfe7f2; animation:blink 1.1s infinite; }
@@ -243,6 +255,40 @@
   .icon.muted:before { content:""; position:absolute; left:50%; top:50%; width:58%; height:2px; background:currentColor; border-radius:2px; transform:translate(-50%,-50%) rotate(-45deg); }
   @keyframes micPulse { 0%{box-shadow:0 0 0 0 rgba(23,210,126,.55)} 70%{box-shadow:0 0 0 14px rgba(23,210,126,0)} 100%{box-shadow:0 0 0 0 rgba(23,210,126,0)} }
   @keyframes micRing { 0%{transform:scale(1);opacity:.9} 100%{transform:scale(1.9);opacity:0} }
+  /* 2026-12-09 owner: "eska tora attractive banao, jab bolti hai tab green blinking kare" -- a glossy green mic that
+     blinks while Neha speaks (mic still open: talk over her to cut in), breathes while listening, and rings fast
+     while the customer's own voice is heard. Colours only; sizes / layout unchanged. */
+  /* 2026-12-09 r2 (owner: "apne according attractive banao; recording ke time kya ho, bolte time kya ho"):
+       Neha SPEAKING   (#mic.hold)            green glossy button that blinks + two sound-wave ripples going out
+                                                (mic stays open: speak over her to cut in)
+       LISTENING, quiet (#mic.rec)             calm green, slow breathing glow: "boliye, main sun rahi hoon"
+       RECORDING, your voice (body.hearing)    red REC button, a small blinking REC dot, a halo that grows with your
+                                                voice level (--lvl, set from the mic tap in micBlock) */
+  #mic { position:relative; overflow:visible; transition:background .25s ease, border-color .25s ease, transform .15s ease; }
+  #mic svg { position:relative; z-index:2; }
+  #mic.hold, .icon.hold { background:radial-gradient(circle at 35% 28%, #7dffc0 0%, #1fd987 42%, #0b9a57 100%) !important;
+    color:#fff !important; border-color:#9dffd0 !important; animation:micBlink 1s ease-in-out infinite; }
+  #mic.hold:before, #mic.hold:after { content:""; position:absolute; inset:-3px; border-radius:50%; border:2px solid rgba(46,230,140,.85);
+    animation:micWave 1.6s ease-out infinite; pointer-events:none; z-index:0; }
+  #mic.hold:after { animation-delay:.8s; }
+  #mic.rec, .icon.rec { background:radial-gradient(circle at 35% 28%, #63f0aa 0%, #17d27e 50%, #0c9455 100%) !important;
+    color:#fff !important; border-color:#6ff5b4 !important; animation:micBreath 2.4s ease-in-out infinite; }
+  #mic.rec:after { content:""; position:absolute; inset:-6px; border-radius:50%; border:2px solid rgba(23,210,126,.45);
+    animation:micRing 2.4s ease-out infinite; pointer-events:none; }
+  body.hearing #mic.rec { background:radial-gradient(circle at 35% 28%, #ff8a8a 0%, #ef4444 48%, #b91c1c 100%) !important;
+    border-color:#ffb3b3 !important; animation:none; transform:scale(calc(1 + var(--lvl, 0) * .08));
+    box-shadow:0 0 0 calc(3px + var(--lvl, 0) * 10px) rgba(239,68,68,.28), 0 0 calc(14px + var(--lvl, 0) * 22px) rgba(239,68,68,.55) !important; }
+  body.hearing #mic.rec:after { border-color:rgba(255,120,120,.9); animation:micWave .9s ease-out infinite; }
+  body.hearing #mic.rec:before { content:""; position:absolute; top:-2px; right:-2px; width:12px; height:12px; border-radius:50%; z-index:3;
+    background:#fff; box-shadow:0 0 0 2px #ef4444, 0 0 6px rgba(255,255,255,.9); animation:recDot .8s steps(1) infinite; }
+  #mic.hold svg, #mic.rec svg { filter:drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
+  @keyframes micBlink { 0%,100%{ box-shadow:0 0 0 2px rgba(31,217,135,.35), 0 0 10px 2px rgba(31,217,135,.35); filter:brightness(1) }
+                        50%{ box-shadow:0 0 0 6px rgba(31,217,135,.5), 0 0 26px 10px rgba(31,217,135,.6); filter:brightness(1.22) } }
+  @keyframes micWave { 0%{ transform:scale(1); opacity:.9 } 100%{ transform:scale(1.75); opacity:0 } }
+  @keyframes micBreath { 0%,100%{ box-shadow:0 0 0 2px rgba(23,210,126,.25), 0 0 8px rgba(23,210,126,.3) }
+                         50%{ box-shadow:0 0 0 4px rgba(23,210,126,.35), 0 0 16px 4px rgba(23,210,126,.45) } }
+  @keyframes recDot { 0%{ opacity:1 } 50%{ opacity:.15 } }
+  @keyframes micPulseFast { 0%{box-shadow:0 0 0 0 rgba(95,242,168,.75)} 100%{box-shadow:0 0 0 16px rgba(95,242,168,0)} }
   /* card edge glow follows the state: green listening, blue speaking */
   .stage:before { content:""; position:absolute; inset:0; z-index:5; pointer-events:none; border-radius:inherit; box-shadow:inset 0 0 0 0 rgba(23,210,126,0); transition:box-shadow .35s ease; }
   body.listening .stage:before { box-shadow:inset 0 0 0 3px rgba(23,210,126,.85), inset 0 0 40px rgba(23,210,126,.25); }
@@ -354,7 +400,16 @@
     .lf-err { min-height:13px; margin-top:4px; font-size:10.5px; }
     .lf-nav button { font-size:12px; padding:7px 10px; }
   }
-  body.form-open #log, body.form-open .note, body.form-open .hint { display:none !important; }   /* captions and the footnote would sit under the sheet */
+  body.form-open #log, body.form-open .note, body.form-open .hint { display:none !important; }
+  /* "Shalimar se connect karo": that location's Call Now / WhatsApp / Map in the same glass sheet as the form */
+  body.cp-open #log, body.cp-open .note, body.cp-open .hint, body.mini .cp { display:none !important; }
+  .cp-num { margin:6px 0 10px; font-size:12.5px; color:rgba(255,255,255,.8); }
+  .cp-btns { display:flex; flex-direction:column; gap:7px; }
+  .cp-btns a { display:flex; align-items:center; justify-content:center; gap:6px; text-decoration:none; font-weight:650;
+              font-size:14px; border-radius:999px; padding:10px 12px; color:#fff; background:rgba(255,255,255,.14);
+              border:1px solid rgba(255,255,255,.28); }
+  .cp-btns a.call { background:#1a73e8; border-color:#1a73e8; }
+  .cp-btns a.whatsapp { background:#25d366; border-color:#25d366; }   /* captions and the footnote would sit under the sheet */
   /* ===== Responsive shell (2026-11-25, "mobile UI like every other website"): app-style header with a
      status pill, an always-visible composer (text box + Send, mic, end call), a subtitle over a scrim,
      a loading veil and an offline banner. Phones (tall frames): header bar on top, Neha framed
@@ -665,6 +720,16 @@
   // 2026-12-08 speech-to-speech (web/s2s.js): the server's default HUMAN_BOT_S2S=1 becomes ?s2s=1 (?s2s=0 opts out)
   try { const SD = /*S2S_DEFAULT*/""; const u = new URL(location.href);
         if (SD && !u.searchParams.has("s2s")) { u.searchParams.set("s2s", SD); history.replaceState(history.state, "", u); } } catch (e) {}
+  // ?face=v2 (2026-12-09, TEST, default off): the in-browser face only, and only the audited Galaxy Toyota assets (the
+  // lp puppet + the neha_lp moving takes, all black TOYOTA shirt). Face selectors that could load anything else (3D /
+  // TalkingHead / LAM models, other clip sets, the third-party live faces) are dropped from the URL before anything reads it.
+  try { const u = new URL(location.href), s = u.searchParams;
+        if (s.get("face") === "v2") { let ch = false;
+          if ((s.get("avatar") || "lp") !== "lp") { s.delete("avatar"); ch = true; }
+          if ((s.get("clips") || "neha") !== "neha") { s.delete("clips"); ch = true; }
+          for (const k of ["thavatar", "tbclip"]) if (s.has(k)) { s.delete(k); ch = true; }
+          if (s.get("live") !== "off") { s.set("live", "off"); ch = true; }
+          if (ch) history.replaceState(history.state, "", u); } } catch (e) {}
   const q = new URLSearchParams(location.search), P = (window.__HHPRE = { j: {} });
   // half body (see the html.bhalf CSS): decided here, before the body is parsed, so the first paint already has the
   // final framing (no jump); the plate's per-frame shift track starts loading now
@@ -788,6 +853,14 @@
     </div>
   </div>
 </div>
+<div class="lf cp" id="cp" hidden>
+  <div class="lf-card" role="dialog" aria-modal="false" aria-labelledby="cp-title">
+    <div class="lf-top"><b id="cp-title">Galaxy Toyota</b>
+      <button class="lf-x" id="cp-x" type="button" aria-label="Close">✕</button></div>
+    <p class="cp-num" id="cp-num"></p>
+    <div class="cp-btns" id="cp-btns"></div>
+  </div>
+</div>
 <div class="note">AI consultant. Yeh baat-cheet record hoti hai — say "human" any time for a call back.</div>
 <div class="hint l">🎙 Neha sun rahi hai — boliye</div>
 <div class="hint s">Beech mein bolna ho to Neha par tap karein</div>
@@ -865,6 +938,7 @@ requestAnimationFrame(() => setTimeout(() => {
     const d = document.createElement("div");
     d.className = "msg " + cls;
     d.textContent = text;
+    if (/\buser\b/.test(cls) && typeof closeContact === "function") closeContact();   // the customer moved on
     log.appendChild(d);
     // captions are a live subtitle, not a chat history: keep the last exchange only (the full
     // conversation is recorded server-side), so bubbles never climb up over her face
@@ -893,7 +967,7 @@ requestAnimationFrame(() => setTimeout(() => {
       }
       const W = cv.clientWidth, H = cv.clientHeight, cw = cv.width || 640, ch = cv.height || 852;
       const s = Math.max(W / cw, H / ch), oy = (H - ch * s) * 0.15;
-      const km = /^matrix\(([^,]+)/.exec(getComputedStyle(cv).transform || ""), k = km ? parseFloat(km[1]) || 1 : 1;   // the canvas' CSS scale (1.06)
+      const k = cssScaleOf(cv);   // the canvas' CSS scale (1.06)
       const y = H / 2 + (oy + chin.y * s - H / 2) * k;             // chin in the canvas box, after its CSS scale
       const st = $("stage").getBoundingClientRect(), lr = log.getBoundingClientRect();
       const sw = cv.closest(".sway"), hr = sw ? parseFloat((getComputedStyle(sw).translate || "").split(" ")[1]) || 0 : 0;
@@ -940,7 +1014,9 @@ requestAnimationFrame(() => setTimeout(() => {
     const mk = () => { try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} };
     const hover = (e) => { if (e.pointerType === "mouse") { window.removeEventListener("pointerover", hover); setTimeout(mk, 0); } };
     window.addEventListener("pointerover", hover, { passive: true });
-    onLoad(() => setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(mk, { timeout: 3000 }) : mk()), 8000));
+    // motion pass r2: 8 s -> 1.5 s. The tap still built it (pointerdown blocked 268-414 ms) whenever Start came within 8 s
+    // of load; built early in idle time the tap only resumes it. A tap that lands on the build waits the same time either way
+    onLoad(() => setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(mk, { timeout: 1500 }) : mk()), 1500));
   }
   // iOS/Safari only unlock audio inside a tap: create/resume the contexts on the first pointer down anywhere
   window.addEventListener("pointerdown", () => {
@@ -1036,15 +1112,20 @@ requestAnimationFrame(() => setTimeout(() => {
             const lamp = tlE ? tlAmpAt(tlE, tc) : amp;
             let c = cu.cues[cu.i]; while (c && tc >= c.e && cu.i < cu.cues.length - 1) c = cu.cues[++cu.i];
             // the audio is the truth: in real silence (word timing a little off, a breath) the lips rest
-            SPK.quietMs = (tlE ? lamp < TL_GATE : amp < 0.035) ? (SPK.quietMs || 0) + 16 : 0;
-            const want = c && tc >= c.s && SPK.quietMs < 70 ? softShape(cu.map[c.v] || "X.png", lamp * 2.2) : "X.png";
+            // ?face=v2: quiet is counted in real ms (a 4x-throttled phone draws 60-100 ms frames, so "+16 per frame" took
+            // 200-400 ms to reach the gate: QA 2026-12-09, 28-31 % of in-speech pauses with the mouth still moving) and the
+            // gate is 30 ms; with the faster closing spring (puppetDraw) the lips are shut ~80 ms after the voice stops
+            SPK.quietMs = (tlE ? lamp < TL_GATE : amp < 0.035) ? (SPK.quietMs || 0) + (FV2.on ? dt : 16) : 0;
+            // (r2: 70 -> 50 ms of quiet before the lips close: TEST saw ~270 ms pauses that never fully closed)
+            const QG = FV2.on ? 30 : 50;
+            const want = c && tc >= c.s && SPK.quietMs < QG ? softShape(cu.map[c.v] || "X.png", lamp * 2.2) : "X.png";
             const now = performance.now();
             if (want !== PUP.mouth && now - (PUP.mouthAt || 0) >= MOUTH_HOLD_MS) { PUP.mouth = want; PUP.mouthAt = now; }
             PUP.open = want === "X.png" || want === "closed.png" ? 0 : Math.max(0.3, Math.min(1, lamp * 1.6));
-            lipTarget(c && tc >= c.s && SPK.quietMs < 70 ? (cu.map[c.v] || "X.png") : "X.png", lamp, tc >= 0 && tc < cu.cues[cu.cues.length - 1].e, c && c.amp, tlE && c ? tlEnvK(tlE, tc, c.amp) : null);
+            lipTarget(c && tc >= c.s && SPK.quietMs < QG ? (cu.map[c.v] || "X.png") : "X.png", lamp, tc >= 0 && tc < cu.cues[cu.cues.length - 1].e, c && c.amp, tlE && c ? tlEnvK(tlE, tc, c.amp) : null);
             if (LAM.want) {   // LAM TEST (lam_stage.js): the same cue under the same clock, as ARKit visemes there
               const L = window.__hhLIPC || (window.__hhLIPC = {}), nx = cu.cues[cu.i + 1];
-              Object.assign(L, { v: c && tc >= c.s && SPK.quietMs < 70 ? c.v : "X", s: c ? c.s : 0, e: c ? c.e : 0, tc, amp: lamp,
+              Object.assign(L, { v: c && tc >= c.s && SPK.quietMs < 50 ? c.v : "X", s: c ? c.s : 0, e: c ? c.e : 0, tc, amp: lamp,
                 cueAmp: c && c.amp != null ? c.amp : null, next: nx ? nx.v : "X", ns: nx ? nx.s : 1e9,
                 inSpeech: tc >= 0 && tc < cu.cues[cu.cues.length - 1].e, at: performance.now() });
             }
@@ -1088,6 +1169,13 @@ requestAnimationFrame(() => setTimeout(() => {
      No model, no GPU, no real person. A talking-head renderer can replace it later (clip sets). */
   const PUP = { on: false, cvs: $("puppet"), ctx: null, base: null, mouths: {}, cfg: null, pts: null, mouth: "X.png",
                 blinkT: 0, open: 0, width: 0, skin: ["#c99a7a", "#c99a7a"], fake: 0 };
+  /* ?face=v2 (2026-12-09, TEST, default OFF: without the flag nothing below runs and the card is unchanged). See the
+     "face v2" block after addStep for what it drives. set: which mouth set loaded (path_b_v2 | path_b). */
+  const FV2 = { on: q.get("face") === "v2", set: null, maskImg: null, text: "", toks: [], ptr: 0, rate: 13, deva: false,
+                vis: "X.png", visAt: 0, quiet: 0, lastT: 0, pk: 0, open: 0, wEma: 0, wPhrase: 0, wN: 0,
+                brow: 0, browT: 0, browUntil: 0, browAt: 0, hearNodAt: 0, wasHear: false, think: false, thinkUntil: 0,
+                prevAmp: 0, wasSp: false, events: [] };
+  window.__hhFV2 = FV2;   // dev/test handle
   const GESTURE_CLASS = { small_nod: "g-nod", nod: "g-nod", slow_nod: "g-slow", tilt_head: "g-tilt", open_palm: "g-open",
                           both_hands: "g-lean", lean_in: "g-lean", look_up: "g-lookup", head_wobble: "g-wobble", idle: "", pause: "g-pause",
                           attend: "g-attend", micro_nod: "g-micro", micro_tilt: "g-mtilt" };   // listening reactions (persona.avatar.listening)
@@ -1112,8 +1200,32 @@ requestAnimationFrame(() => setTimeout(() => {
     // opt out to the photo-warp set
     let sfx = AVQ === "lp" ? "_lp" : "";
     if (sfx && !(await get("mouths_lp.json"))?.grid) sfx = "";
-    const [cfg, face, rx, ex] = await Promise.all([get("mouths" + sfx + ".json"), get("face.json"), get("reactions" + sfx + ".json"), get("expressions" + sfx + ".json")]);
-    PUP.set = sfx ? "lp" : "default";
+    // ?face=v2: the v2 mouth set (/avatar_puppet_v2/, face/assets/path_b_v2) when its manifest and its first image are
+    // there; anything missing = the path_b set below, unchanged
+    const v2P = !FV2.on ? Promise.resolve(null) : fetch("/avatar_puppet_v2/mouths.json").then((r) => (r.ok ? r.json() : null)).then(async (m) => {
+      if (!m?.shapes || !Object.keys(m.shapes).length) return null;
+      const probe = m.grid?.file || Object.values(m.shapes)[0];
+      const ok = await fetch("/avatar_puppet_v2/" + probe + "?v=" + encodeURIComponent(m.version || "")).then((r) => { try { r.body?.cancel(); } catch (e) {} return r.ok; }).catch(() => false);
+      return ok ? m : null;
+    }).catch(() => null);
+    // ?face=v2 lips (2026-12-09): the v2 stills packed into one 46 KB atlas (face/tools/make_lips_v2_atlas.py: each
+    // shape's mouth/jaw box, alpha = only the pixels that differ from base) instead of the 12 full-frame PNGs (~10 MB,
+    // drawn unaligned to the moving head by the shape path). The lp engine (jaw spring, cues, the take's lip transform)
+    // stays; only the picture changes (fv2LipPick), and the 3.2 MB lp atlas + its cell worker are not loaded at all
+    const lipsP = !FV2.on || sfx !== "_lp" ? Promise.resolve(null) : fetch("/avatar_puppet_v2/lips_v2.json").then((r) => (r.ok ? r.json() : null)).then((j) => {
+      if (!j?.box || !Array.isArray(j.cells)) return null;
+      return new Promise((res) => { const im = new Image(); im.decoding = "async"; im.onload = () => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => res({ ...j, img: im })); im.onerror = () => res(null);
+        im.src = "/avatar_puppet_v2/lips_v2.webp?v=" + encodeURIComponent(j.version || ""); });
+    }).catch(() => null);
+    const [cfg0, face, rx, ex, v2cfg0, lipsV2] = await Promise.all([get("mouths" + sfx + ".json"), get("face.json"), get("reactions" + sfx + ".json"), get("expressions" + sfx + ".json"), v2P, lipsP]);
+    const v2cfg = lipsV2 && cfg0?.grid ? null : v2cfg0;   // the v2 lips ride the lp engine
+    if (lipsV2 && cfg0?.grid) { FV2.lips = lipsV2; FV2.lipIdx = Object.fromEntries(lipsV2.cells.map((n, i) => [n, i])); }
+    const cfg = v2cfg || cfg0, MP = v2cfg ? "/avatar_puppet_v2/" : "/avatar_puppet/";
+    PUP.set = v2cfg ? (v2cfg.set || ((/_lp\b|_lp\./i.test(v2cfg.grid?.file || "") || /LivePortrait/i.test(v2cfg.grid?.note || "")) ? "lp" : "default")) : sfx ? "lp" : "default";
+    if (FV2.on) {
+      FV2.set = v2cfg || FV2.lips ? "path_b_v2" : "path_b";
+      if (v2cfg?.grid?.m3mask) { const im = new Image(); im.src = MP + v2cfg.grid.m3mask + "?v=" + encodeURIComponent(v2cfg.version || ""); FV2.maskImg = im; }
+    }
     if (!cfg?.shapes) return false;
     // every image URL carries the asset version from the manifest: a rebuilt portrait is fetched fresh, never
     // mixed with images cached from the previous one
@@ -1121,20 +1233,20 @@ requestAnimationFrame(() => setTimeout(() => {
     // 2026-11-26 speed: img.decode() decodes off the main thread, so the host page keeps scrolling smoothly while
     // the face loads (phone test: 32 janky frames with the card open)
     // hi: fetchPriority high for the face itself (portrait + lip atlas); the morph frames stay at normal priority
-    const load = (f, hi) => new Promise((res, rej) => { const im = new Image(); im.decoding = "async"; if (hi) im.fetchPriority = "high";
+    const load = (f, hi, pre) => new Promise((res, rej) => { const im = new Image(); im.decoding = "async"; if (hi) im.fetchPriority = "high";
       im.onload = () => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => res(im)); im.onerror = rej;
-      im.src = "/avatar_puppet/" + f + "?v=" + encodeURIComponent(ver); });
+      im.src = (pre || "/avatar_puppet/") + f + "?v=" + encodeURIComponent(ver); });
     // a .webp beside a .png is the same layer at ~1-2% of the bytes (2026-11-26: 13.3 MB of layers -> 0.6 MB)
     const loadW = (f, hi) => load(f.replace(/\.png$/, ".webp"), hi).catch(() => load(f, hi));
     const hasGrid = !!(cfg.grid?.file && Array.isArray(cfg.grid.box));
-    const loadShapes = () => Promise.all([...new Set(Object.values(cfg.shapes))].map(async (f) => { PUP.mouths[f] = await load(f); }));
+    const loadShapes = () => Promise.all([...new Set(Object.values(cfg.shapes))].map(async (f) => { PUP.mouths[f] = await load(f, false, MP); }));
     // 2026-11-26 speed: base, smile, lip atlas and reaction layers download together (they used to be four
     // round trips in a row: on 4G the lips came up ~9 s after the greeting had started)
     // 2026-12-01 load order: with the moving face on, the 3.2 MB atlas waits until her first clip is in (at most 4 s):
     // on 4G it took the bandwidth from that clip's first bytes (first motion ~0.8 s after the script started). The
     // lips are only needed once she speaks; the clip queue (m3Prefetch) waits for the atlas in turn.
     const m3First = () => new Promise((r) => { const t0 = performance.now(); const w = () => (!M3.want || (M3.on && M3.els[0]?.networkState !== 2) || performance.now() - t0 > 4000 ? r() : setTimeout(w, 50)); w(); });
-    const atlasP = hasGrid ? m3First().then(() => load(cfg.grid.file, true)) : null;
+    const atlasP = hasGrid ? (FV2.lips ? Promise.resolve(null) : m3First().then(() => load(cfg.grid.file, true, MP))) : null;   // v2 lips: no lp atlas
     if (atlasP) atlasP.catch(() => {});
     const baseP = loadW("base.png", true), smileP = loadW("smile.png").catch(() => null);
     PUP.layers = {};
@@ -1347,6 +1459,1033 @@ requestAnimationFrame(() => setTimeout(() => {
     for (let a = 0; a < 3; a++) { const acc = om * om * (POSE.to[a] - cur[a]) - 2 * om * POSE.v[a]; POSE.v[a] += acc * dt; cur[a] += POSE.v[a] * dt; }
     [POSE.x, POSE.y, POSE.roll] = cur;
   }
+  /* ---------------- additive pose over the moving takes (motion pass r2, 2026-12-08) ----------------
+     TEST: on the M3 card the head's speed did not follow her voice (r ~ -0.1; 2.5 px/s speaking vs 2.3 idle), the
+     gesture tags did nothing visible (.m3d pins #nod / #gest / .breathe / .sway to none), the collar never moved, and
+     the head popped 2-4.6 px after decoder stalls / take cuts. One small transform on #gest (every face layer, the lips
+     and the lids inside it, so nothing can separate) on top of whatever the take does:
+       nod    a smooth dip (sin bump, 0.4-0.65 s) of 0.5-1.6 px: stressed syllables (~45 % of onsets, >= 0.65 s apart),
+              phrase pauses, the end of her turn, the gesture tags nod / small_nod / slow_nod; open_palm = a small lift;
+              while the customer talks an occasional listening nod
+       roll   <= 0.55 deg about the neck: tilt_head and questions (1.4-2 s), a slight tilt while the customer talks
+       breath 0.22 Hz idle / listening (0.3 Hz, half size while speaking): the upper body rises ~1 px and is slightly
+              compressed about the top of the head, so the shoulders rise ~2.3 px and the eyes ~1.3 px
+       stall  a take frame that jumps > 1.2 px after a gap (> 100 ms) or across a cut is met by the opposite offset,
+              eased out over ~150 ms (no pop)
+     Updated from puppetDraw at most every 33 ms and only on a visible change; off with prefers-reduced-motion. */
+  const ADD = { bumps: [], lastNod: 0, prevAmp: 0, env: 0, quiet: 0, qFired: false, wasSp: false, wasHear: false, hearNod: 0, side: 1,
+                r: 0, rv: 0, rT: 0, rUntil: 0, ph: Math.random() * 6, cx: 0, cy: 0, lastName: "", lastHead: null, lastFrameN: -1, lastFT: 0,
+                t: 0, wr: 0, shown: "", P: 0, k: 0, kAt: 0 };
+  window.__hhADD = ADD;   // dev/test handle
+  function addBump(a, d) { if (window.__hhFW?.active) { fwPulse("p", a * 0.5, (d || 420) * 1.25); return; }   // ?face=v2 motion: a nod of the head only
+    const now = performance.now(); ADD.bumps.push([now, a, d || 420]); ADD.lastNod = now; if (ADD.bumps.length > 6) ADD.bumps.shift(); }
+  function addGesture(state, gesture, emotion, text) {
+    if (!M3.want || POSE.reduce) return;
+    const r = Math.random, now = performance.now();
+    if (gesture === "nod") { addBump(1.5, 420); setTimeout(() => addBump(1.0, 380), 440); }
+    else if (gesture === "small_nod" || gesture === "micro_nod") addBump(gesture === "micro_nod" ? 0.7 : 1.2, 420);
+    else if (gesture === "slow_nod") addBump(1.4, 650);
+    else if (gesture === "open_palm" || gesture === "both_hands") addBump(-0.9, 600);
+    const question = state === "talking" && /\?\s*["'”]*$/.test(String(text || "").trim());
+    if (gesture === "tilt_head" || gesture === "micro_tilt" || question) {
+      ADD.rT = (r() < 0.5 ? -1 : 1) * (gesture === "micro_tilt" ? 0.25 : 0.35 + r() * 0.2); ADD.rUntil = now + 1400 + r() * 600;
+    }
+    if (state === "listening") ADD.side = r() < 0.5 ? -1 : 1;
+  }
+  function addStep(now) {
+    if (!M3.on || POSE.reduce) return;
+    const dt = Math.min(100, Math.max(0, now - (ADD.t || now))); ADD.t = now;
+    const sp = speakingNow(), hear = document.body.classList.contains("hearing"), r = Math.random;
+    if (ADD.hearWas && !hear && !sp) { try { thinkCue(); } catch (e) {} }   // r4: end of the customer's speech -> the thinking glance
+    ADD.hearWas = hear;
+    if (window.__hhFW?.active) { ADD.wasSp = sp; ADD.wasHear = hear; return; }   // ?face=v2 motion (fwModel) moves the head instead
+    // r3: her heard loudness: the clip's own timeline at the audio clock when there is one (the live analyser reads 0 with
+    // muted output / a stalled graph), else the analyser / S2S level (POSE.amp)
+    let amp = sp ? POSE.amp || 0 : 0;
+    try { const a = SPK.el, tl = sp && a && !a.paused && TL_ON ? TL.get(a.src) : null;
+      if (tl && tl.m) { const ac = SPK.an && SPK.an.context; amp = Math.max(amp, Math.min(1, 0.8 * tlAmpAt(tl, a.currentTime - (ac ? (ac.outputLatency || ac.baseLatency || 0) : 0)))); } } catch (e) {}
+    if (sp) {
+      if (amp > 0.32 && ADD.prevAmp <= 0.2 && now - ADD.lastNod > 650 && r() < 0.6) addBump(1.7 + 0.9 * Math.min(1, amp), 540);   // r4: stressed syllable 2-3 px (raised cosine)
+      ADD.quiet = amp < 0.04 ? ADD.quiet + dt : 0;
+      if (ADD.quiet > 280 && !ADD.qFired) { ADD.qFired = true; ADD.pside = r() < 0.7 ? -(ADD.pside || 1) : (ADD.pside || 1); if (now - ADD.lastNod > 600 && r() < 0.55) addBump(1.0, 520); }
+      if (ADD.quiet < 280) ADD.qFired = false;
+    }
+    if (ADD.wasSp && !sp && now - ADD.lastNod > 400) addBump(1.0, 480);              // the end of her turn
+    if (hear && !ADD.wasHear) ADD.hearNod = now + 1200 + r() * 800;
+    if (hear && now > ADD.hearNod) { ADD.hearNod = now + 1800 + r() * 1800; if (r() < 0.6) addBump(0.7, 520); }
+    ADD.prevAmp = amp; ADD.wasSp = sp; ADD.wasHear = hear;
+    ADD.env += (amp - ADD.env) * (1 - Math.exp(-dt / (amp > ADD.env ? 90 : 260)));
+    // r3: a second smoothing stage (no velocity step when she starts / stops) and a bigger share: the head settles ~1.8 px
+    // and drifts ~0.9 px / 0.22 deg toward this phrase's side with her voice's loudness (side flips at phrase pauses)
+    ADD.env2 = (ADD.env2 || 0) + (ADD.env - (ADD.env2 || 0)) * (1 - Math.exp(-dt / 120));
+    let y = ADD.env2 * 1.8;
+    const sx = ADD.env2 * 0.9 * (ADD.pside || 1);
+    ADD.bumps = ADD.bumps.filter(([t0, , d]) => now - t0 < d);
+    // raised-cosine bumps: zero speed at both ends (a sine bump started with a speed step: a small jerk)
+    for (const [t0, a, d] of ADD.bumps) y += a * (0.5 - 0.5 * Math.cos(2 * Math.PI * (now - t0) / d));
+    // roll: a critically damped spring toward the tilt (questions / tilt_head), a slight one while the customer talks
+    if (ADD.rUntil && now > ADD.rUntil) { ADD.rUntil = 0; ADD.rT = 0; }
+    const rT = (ADD.rUntil ? ADD.rT : hear ? ADD.side * 0.3 : 0) + ADD.env2 * 0.22 * (ADD.pside || 1), om = 2 * Math.PI * 0.9, ds = dt / 1000;
+    ADD.rv += (om * om * (rT - ADD.r) - 2 * om * ADD.rv) * ds; ADD.r += ADD.rv * ds;
+    // breathing: a slow rise of the shoulders (vertical stretch about the top of the head)
+    ADD.ph += ds * 2 * Math.PI * (sp ? 0.3 : 0.22);
+    // inhale: the upper body rises (~1 px) and the shoulders a little more (a slight compression about the top of the
+    // head): collar ~2.3 px, eyes ~1.3 px at the idle peak; half that while she speaks
+    // (r3: the depth eases between speaking and quiet over ~0.6 s; switching it at once moved the picture up to 0.5 px in a frame)
+    ADD.bd = (ADD.bd ?? 1) + ((sp ? 0.5 : 1) - (ADD.bd ?? 1)) * (1 - Math.exp(-dt / 600));
+    const bs = (0.5 - 0.5 * Math.cos(ADD.ph)) * ADD.bd, br = -0.008 * bs, rise = -1.0 * bs;
+    // stall / cut pops: the take's head (nose point through its per-frame affine) jumping after a gap is met by the
+    // opposite offset, which eases out (tau ~150 ms)
+    try {
+      const tr = M3.tracks[M3.name], m = tr?.m?.[m3Frame()];
+      if (m) {
+        if (!ADD.k || now - ADD.kAt > 2000) { const g = $("gest"); ADD.k = g && g.offsetWidth ? 1.06 * g.offsetWidth / 640 : 0; ADD.P = g ? g.offsetHeight * 0.3 : 0; ADD.kAt = now; }
+        const hx = (m[0] * 320 + m[2] * 300 + m[4]) * ADD.k, hy = (m[1] * 320 + m[3] * 300 + m[5]) * ADD.k;
+        if (ADD.lastHead && M3.frameN !== ADD.lastFrameN) {
+          const jx = hx - ADD.lastHead[0], jy = hy - ADD.lastHead[1], gap = now - ADD.lastFT;
+          if ((gap > 100 || M3.name !== ADD.lastName) && Math.hypot(jx, jy) > 1.2) {
+            ADD.cx = Math.max(-5, Math.min(5, ADD.cx - jx)); ADD.cy = Math.max(-5, Math.min(5, ADD.cy - jy));
+          }
+        }
+        if (M3.frameN !== ADD.lastFrameN) { ADD.lastFrameN = M3.frameN; ADD.lastFT = now; ADD.lastHead = [hx, hy]; ADD.lastName = M3.name; }
+      }
+    } catch (e) {}
+    const dec = Math.exp(-dt / 150); ADD.cx *= dec; ADD.cy *= dec;
+    if (Math.abs(ADD.cx) < 0.03) ADD.cx = 0; if (Math.abs(ADD.cy) < 0.03) ADD.cy = 0;
+    if (now - ADD.wr < 12) return;   // r3: every frame (33 ms steps at 60 Hz read as a stutter: speed alternating 0 / 2x)
+    const ty = y + ADD.cy + rise;
+    const tx = ADD.cx + sx;
+    const sig = `${tx.toFixed(2)},${ty.toFixed(2)},${ADD.r.toFixed(3)},${br.toFixed(4)}`;
+    if (sig === ADD.shown) return;
+    ADD.shown = sig; ADD.wr = now;
+    const g = $("gest"); if (!g) return;
+    const P = ADD.P.toFixed(1);
+    g.style.setProperty("transform-origin", "50% 18%", "important");
+    g.style.setProperty("transform", `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) translateY(${P}px) rotate(${ADD.r.toFixed(3)}deg) translateY(-${P}px) scaleY(${(1 + br).toFixed(4)})`, "important");
+  }
+  /* ---------------- face v2 (?face=v2, 2026-12-09 TEST; OFF by default: FV2.on gates every call below) ----------------
+     On top of the current face (M3 moving takes + lp lips + the ADD pose layer + EYES lids + SAC gaze):
+       lips (S2S)  her live transcript (s2s.js response.output_audio_transcript.delta) is cut into visemes, Hinglish and
+                   Devanagari (a/aa A, i/ee I, e/ai E, o/au O, u/oo U, m/b/p closed, f/v/ph FV, l/t/d/n/r L; a consonant
+                   without its own shape takes the NEXT vowel's shape = anticipatory coarticulation). A pointer walks the
+                   text by VOICED time (~13 letters/s, Devanagari ~9 units/s) and re-syncs to the nearest punctuation /
+                   next word at every pause >= 250 ms. No text yet: the live spectrum (low vs high band, s2s.js) picks wide /
+                   round / open. Openness = loudness against its running peak. A shape holds >= 60 ms (no flicker; closures
+                   always pass), a silence > 120 ms shuts the lips (the pause cell), a shorter dip holds the shape half open.
+                   Between shapes the jaw spring (~60 ms 10-90 %) is the 40-70 ms transition (snap atlas cells are never
+                   blended: a double exposure read as blur, see drawGrid); the shape-set path keeps its 60 ms crossfade.
+       brows       the brow band of the live take lifted <= 3 photo px (rows of the video frame resampled from lower down,
+                   smooth profile that is zero at the band's edges: no seam, eyes untouched): question endings ("?" in the
+                   text, or a rising brightness at the end of an S2S phrase), emphasis ("!" / enthusiastic sentences, now and
+                   then a loud onset), attentive while the customer talks, a touch while she thinks. Still 2D puppet: the
+                   brows_up morph instead.
+       head        a small chin lift with a question; while the customer talks a slow nod every 2-4 s (instead of the
+                   additive layer's quick acks); all inside the ADD layer's range (<= 3 px, roll < 1 deg)
+       gaze        while the customer talks: eyes on them; at the end of their turn a thinking look (aside, up) held until
+                   her voice starts (<= 3 s)
+       emotion     S2S sentences: sorry / maaf -> concerned, congratulations / badhai -> enthusiastic, a question ->
+                   neutral + the question brow, else warm (was always warm / neutral) */
+  const FV2_DV = { "अ": "A.png", "आ": "A.png", "ा": "A.png", "इ": "I.png", "ई": "I.png", "ि": "I.png", "ी": "I.png", "ऋ": "I.png", "ृ": "I.png",
+                   "उ": "U.png", "ऊ": "U.png", "ु": "U.png", "ू": "U.png", "ए": "E.png", "ऐ": "E.png", "े": "E.png", "ै": "E.png",
+                   "ऍ": "E.png", "ॅ": "E.png", "ओ": "O.png", "औ": "O.png", "ो": "O.png", "ौ": "O.png", "ऑ": "O.png", "ॉ": "O.png" };
+  const fv2DevaC = (c) => (/[पबभम]/.test(c) ? "closed.png" : /[फवफ़]/.test(c) ? "FV.png" : /[तथदधनटठडढणलरळड़ढ़]/.test(c) ? "L.png" : null);
+  function fv2Tokens(text) {
+    const t = String(text || "").toLowerCase(), out = []; let s = 0;
+    const push = (v, u, k, qm) => { out.push({ v, u, k, s, q: !!qm }); s += u; };
+    const isM = (c) => (c >= "ा" && c <= "ौ") || c === "ॢ" || c === "ॣ";
+    const isC = (c) => (c >= "क" && c <= "ह") || (c >= "क़" && c <= "य़");
+    const isDL = (c) => isC(c) || isM(c) || (c >= "ँ" && c <= "ः") || c === "़" || c === "्" || (c >= "अ" && c <= "औ");
+    for (let i = 0; i < t.length; i++) {
+      const c = t[i], n = t[i + 1] || "", d = c + n;
+      if (/[.?!।]/.test(c)) { push("pause", 3.5, "p", c === "?"); continue; }
+      if (/[,;:]/.test(c)) { push("pause", 2.2, "p"); continue; }
+      if (/\s/.test(c)) { const l = out[out.length - 1]; if (l && l.k !== "g" && l.k !== "p") push("gap", 0.4, "g"); continue; }
+      if (/[0-9]/.test(c)) { push(null, 2.4, "n"); continue; }   // a digit is a spoken word: its shape comes from the spectrum
+      if (FV2_DV[c]) { push(FV2_DV[c], 1.0, "v"); continue; }  // independent vowel / vowel sign
+      if (isC(c)) {
+        push(fv2DevaC(c), 0.7, "c");
+        let j = i + 1; while (t[j] === "़") j++;
+        const nx = t[j] || "";
+        if (!isM(nx) && nx !== "्" && isDL(nx)) push("A.png", 0.7, "v");   // the inherent a (none word-final)
+        continue;
+      }
+      if (c >= "ँ" && c <= "ः") { const l = out[out.length - 1]; if (l) { l.u += 0.3; s += 0.3; } continue; }   // nasal: longer vowel
+      if (c === "्" || c === "़") continue;
+      const two = { ph: ["FV.png", 0.8, "c"], aa: ["A.png", 1.4, "v"], ee: ["I.png", 1.3, "v"], ii: ["I.png", 1.3, "v"], oo: ["U.png", 1.3, "v"],
+                    uu: ["U.png", 1.3, "v"], au: ["O.png", 1.3, "v"], aw: ["O.png", 1.3, "v"], ou: ["O.png", 1.3, "v"], ai: ["E.png", 1.2, "v"],
+                    ay: ["E.png", 1.2, "v"], ei: ["E.png", 1.2, "v"], th: ["L.png", 0.8, "c"], dh: ["L.png", 0.8, "c"], bh: ["closed.png", 0.8, "c"],
+                    sh: [null, 0.8, "c"], ch: [null, 0.8, "c"], kh: [null, 0.8, "c"], gh: [null, 0.8, "c"], jh: [null, 0.8, "c"] }[d];
+      if (two) { push(two[0], two[1], two[2]); i++; continue; }
+      const V = { a: "A.png", e: "E.png", i: "I.png", o: "O.png", u: "U.png" }[c];
+      if (V) { push(V, 1.0, "v"); continue; }
+      if (c === "y") { if (/[aeiou]/.test(n)) push(null, 0.6, "c"); else push("I.png", 0.6, "v"); continue; }
+      if (c === "m" || c === "b" || c === "p") { push("closed.png", 0.7, "c"); continue; }
+      if (c === "f" || c === "v") { push("FV.png", 0.7, "c"); continue; }
+      if (c === "w") { push("U.png", 0.6, "c"); continue; }
+      if (c === "l" || c === "t" || c === "d" || c === "n" || c === "r") { push("L.png", 0.6, "c"); continue; }
+      if (/[a-z]/.test(c)) push(null, 0.6, "c");
+    }
+    return out;
+  }
+  function fv2Ev(...a) { FV2.events.push([Math.round(performance.now()), ...a]); if (FV2.events.length > 400) FV2.events.splice(0, 100); }
+  function fv2Text(text) {
+    text = String(text || "");
+    if (text === FV2.text) return;
+    if (text.length < FV2.text.length || !text.startsWith(FV2.text.slice(0, 24))) { FV2.ptr = 0; FV2.ti = 0; }   // a new response
+    FV2.text = text; FV2.toks = fv2Tokens(text);
+    FV2.deva = /[ऀ-ॿ]/.test(text); FV2.rate = FV2.deva ? 9 : 13;
+  }
+  function fv2Start() { Object.assign(FV2, { liveS2S: true, ptr: 0, ti: 0, quiet: 0, wPhrase: 0, wN: 0, wTail: 0, vis: "X.png", visAt: 0, peDone: true }); fv2Ev("s2s_start"); }
+  function fv2End() { if (FV2.liveS2S && !FV2.peDone) fv2PhraseEnd(); FV2.liveS2S = false; fv2Ev("s2s_end"); }
+  function fv2Emotion(s) {
+    const t = String(s || "");
+    if (/\b(sorry|maaf|maafi|afsos|apolog)/i.test(t) || /माफ|सॉरी|अफ़सोस|अफसोस|क्षमा/.test(t)) return "concerned";
+    if (/\b(congratulations|congrats|badhai|badhaai|mubarak|mubaarak)/i.test(t) || /बधाई|मुबारक/.test(t)) return "enthusiastic";
+    if (/\?["'”)]?\s*$/.test(t)) return "neutral";   // curious: the question take + the question brow (fv2PhraseEnd)
+    return "warm";
+  }
+  function fv2TokAt(ptr) {
+    const T = FV2.toks; if (!T.length) return -1;
+    let i = Math.min(FV2.ti || 0, T.length - 1);
+    while (i > 0 && T[i].s > ptr) i--;
+    while (i < T.length - 1 && T[i + 1].s <= ptr) i++;
+    FV2.ti = i;
+    const L = T[T.length - 1];
+    return ptr > L.s + L.u ? -1 : i;                   // -1: the voice is ahead of the text received so far
+  }
+  function fv2Pick(ptr, w) {
+    const T = FV2.toks, i = fv2TokAt(ptr);
+    const spec = () => (w > 0.35 ? "E.png" : w < -0.35 ? "O.png" : "A.png");
+    if (i < 0) return { f: spec(), k: 0.9 };
+    const tk = T[i];
+    if (tk.v && (tk.k === "v" || tk.k === "c")) return { f: tk.v, k: tk.k === "v" || tk.v === "closed.png" ? 1 : 0.75 };
+    for (let j = i + 1; j < Math.min(T.length, i + 4); j++) if (T[j].k === "v" && T[j].v) return { f: T[j].v, k: tk.k === "c" ? 0.7 : 0.55 };
+    return { f: spec(), k: 0.6 };
+  }
+  function fv2Resync() {
+    const T = FV2.toks; if (!T.length) return;
+    let best = null, bd = 1e9;
+    for (const tk of T) if (tk.k === "p") { const e = tk.s + tk.u, d = Math.abs(e - FV2.ptr); if (d < bd) { bd = d; best = e; } }
+    if (best != null && bd < 14) { FV2.ptr = best; return; }
+    for (const tk of T) if (tk.k === "g" && tk.s >= FV2.ptr) { FV2.ptr = tk.s + tk.u; return; }
+  }
+  function fv2Brow(a, ms) {
+    const now = performance.now();
+    if (a >= FV2.browT || now > FV2.browUntil) { FV2.browT = a; FV2.browUntil = now + ms; }
+  }
+  function fv2Question(why) {
+    fv2Brow(0.75, 800); fv2Ev("question", why);
+    try { if (M3.on && !POSE.reduce) addBump(-1.1, 650); } catch (e) {}   // the chin lifts a little with the question
+  }
+  /* her voice paused (S2S): a "?" at the pointer or a rising brightness over the phrase's last ~150 ms = a question */
+  function fv2PhraseEnd() {
+    FV2.peDone = true;
+    let qn = false;
+    for (const tk of FV2.toks) if (tk.k === "p" && tk.q && Math.abs(tk.s - FV2.ptr) < 8) { qn = true; break; }
+    const avg = FV2.wN ? FV2.wPhrase / FV2.wN : 0, rising = FV2.wN >= 30 && (FV2.wTail || 0) - avg > 0.3;
+    if (qn || rising) fv2Question(qn ? "?" : "rise");
+    FV2.wPhrase = 0; FV2.wN = 0;
+  }
+  /* S2S lips: mouthLive -> here (20 ms ticks from s2s.js) */
+  function fv2Live(rms, width) {
+    const now = performance.now(), dt = Math.min(60, Math.max(1, now - (FV2.lastT || now - 20))); FV2.lastT = now;
+    rms = rms > 0 ? rms : 0;
+    const amp = Math.min(1, rms * 4), voiced = amp >= 0.04;
+    FV2.pk = Math.max(rms, (FV2.pk || 0) * Math.exp(-dt / 350));
+    const rel = FV2.pk > 0.0025 ? rms / FV2.pk : 0;
+    const open = !voiced ? 0 : rel < 0.3 ? 0.12 : Math.min(1, 0.2 + 0.8 * ((rel - 0.3) / 0.7) ** 1.3);
+    FV2.open += (open - FV2.open) * (open > FV2.open ? 0.85 : 0.5);
+    FV2.wEma += (width - FV2.wEma) * 0.35;
+    if (voiced) {
+      if (FV2.quiet >= 250) fv2Resync();
+      if (FV2.quiet > 0) FV2.peDone = false;
+      FV2.quiet = 0; FV2.ptr += dt / 1000 * FV2.rate;
+      FV2.wPhrase += width; FV2.wN++; FV2.wTail = (FV2.wTail || 0) + (width - (FV2.wTail || 0)) * (1 - Math.exp(-dt / 150));
+    } else {
+      if (FV2.quiet < 140 && FV2.quiet + dt >= 140 && !FV2.peDone) fv2PhraseEnd();
+      FV2.quiet += dt;
+    }
+    let f, k = 1;
+    if (!voiced) { if (FV2.quiet > 120) f = "X.png"; else { f = FV2.vis; k = 0.5; } }
+    else ({ f, k } = fv2Pick(FV2.ptr, FV2.wEma));
+    if (f !== FV2.vis && f !== "closed.png" && f !== "X.png" && now - FV2.visAt < 60) f = FV2.vis;   // >= 60 ms per shape
+    if (f !== FV2.vis) { FV2.vis = f; FV2.visAt = now; FV2.nVis = (FV2.nVis || 0) + 1; }
+    PUP.mouth = f; PUP.mouthAt = now; PUP.open = FV2.open; PUP.width = FV2.wEma;
+    const held = PUP.set === "lp" && now < (LIP.closeUntil || 0);
+    lipTarget(f, Math.min(1, FV2.open * k), true);
+    const p = PUP.shapeOW?.[f];
+    if (!held && f !== "X.png" && f !== "FV.png" && p && p.o > 0) {
+      const jaw = PUP.set === "lp" ? LP_JAW : LIP_OPEN_K;
+      LIP.to = Math.max(0.05, Math.min(0.88, 0.85 * jaw * p.o * (0.25 + 0.75 * FV2.open * k)));   // openness by loudness
+      lipRoundLP();
+    }
+  }
+  /* chained card: a sentence begins (react "talking"); S2S: the per-sentence react of s2s.js */
+  function fv2Sentence(state, gesture, emotion, text) {
+    if (state !== "talking") return;
+    const s = String(text || "").trim(), now = performance.now();
+    if (!s || s === FV2.lastSent) return;
+    FV2.lastSent = s;
+    if (/!["'”)]?$/.test(s) || emotion === "enthusiastic" || emotion === "happy") { fv2Brow(0.5, 450); FV2.browAt = now; }
+    if (emotion === "concerned" || emotion === "empathetic") fv2Brow(0.35, 1400);   // a gentle inner-brow lift of concern
+    fv2Ev("sentence", emotion || "", gesture || "", s.slice(0, 48));
+    try { fwReact(s, emotion); } catch (e) {}   // the speaking motion's reaction for this sentence
+    if (/\?["'”)]?$/.test(s) && !FV2.liveS2S) {
+      // the question brow ~0.6 s before this sentence's clip ends (the clip that starts now)
+      const n = FV2.qN = (FV2.qN || 0) + 1, t0 = now;
+      const poll = () => {
+        if (FV2.qN !== n || performance.now() - t0 > 20000) return;
+        const a = SPK.el, rem = a && isFinite(a.duration) && a.duration > 0 ? a.duration - a.currentTime : null;
+        if (rem != null && rem < 0.65 && performance.now() - t0 > 250) return fv2Question("?");
+        if (rem == null && performance.now() - t0 > s.length * 62) return fv2Question("?");
+        setTimeout(poll, 60);
+      };
+      setTimeout(poll, 120);
+    }
+  }
+  function fv2Step(now) {
+    if (!PUP.on) return;
+    const dt = Math.min(60, Math.max(0, now - (FV2.stepT || now))); FV2.stepT = now;
+    const sp = speakingNow(), r = Math.random;
+    // their voice with its short gaps (body.hearing drops between words / clauses): one utterance until 700 ms of quiet
+    if (document.body.classList.contains("hearing")) FV2.hearAt = now;
+    const hear = !!FV2.hearAt && now - FV2.hearAt < 700;
+    const thinkState = AV.state === "thinking";
+    if (thinkState && !FV2.wasThinkState && !sp && !hear && !FV2.think) {   // chained: the card shows thinking (Send / STT final)
+      FV2.think = true; FV2.thinkUntil = now + 3000; fv2Ev("think", "state");
+    }
+    FV2.wasThinkState = thinkState;
+    if (hear && !sp) {
+      if (!FV2.wasHear) { FV2.hearNodAt = now + 1500 + r() * 1000; FV2.think = false; fv2Ev("hear_on"); }
+      try { ADD.hearNod = now + 60000; } catch (e) {}   // the additive layer's quick acks give way to the slow nods below
+      if (now > FV2.hearNodAt) {
+        FV2.hearNodAt = now + 2000 + r() * 2000;
+        try { if (M3.on && !POSE.reduce) addBump(1.2, 800); } catch (e) {}
+        fv2Ev("listen_nod");
+      }
+      fv2Brow(0.22, 250);                                 // attentive, held while they talk
+      if (!SAC.off) { SAC.dx = 0; SAC.dy = 0; SAC.until = 0; SAC.next = now + 600; }   // eyes on them
+    }
+    if (FV2.wasHear && !hear && !sp && !FV2.think) {      // their turn ended: think until her voice starts
+      FV2.think = true; FV2.thinkUntil = now + 3000; fv2Ev("think", "turn_end");
+    }
+    if (FV2.think) {
+      if (sp || hear || now > FV2.thinkUntil) { FV2.think = false; fv2Ev("think_end", sp ? "speech" : hear ? "hear" : "timeout"); }
+      else {
+        if (!SAC.off && !POSE.reduce && !FW.active) {   // the look aside / up (thinkCue's, or our own), held until her voice starts
+          if (!SAC.dx && !SAC.dy) { const side = r() < 0.5 ? -1 : 1; SAC.dx = side * (2.0 + r() * 0.4); SAC.dy = -(0.4 + r() * 0.15); }
+          SAC.until = Math.max(SAC.until || 0, now + 120); SAC.next = SAC.until;
+        }
+        fv2Brow(0.3, 200);
+      }
+    }
+    const amp = sp ? Math.max(ADD.prevAmp || 0, POSE.amp || 0) : 0;
+    if (sp && amp > 0.5 && FV2.prevAmp <= 0.3 && now - (FV2.browAt || 0) > 2200 && r() < 0.35) { fv2Brow(0.45, 380); FV2.browAt = now; fv2Ev("emph"); }
+    FV2.prevAmp = amp; FV2.wasHear = hear; FV2.wasSp = sp;
+    const want = now < FV2.browUntil ? FV2.browT : 0;
+    FV2.brow += (want - FV2.brow) * (1 - Math.exp(-dt / (want > FV2.brow ? 110 : 260)));
+    if (FV2.brow < 0.004 && !want) FV2.brow = 0;
+    // still 2D puppet (no moving take): the brows_up morph carries the same lift
+    if (!M3.on && (PUP.expr || {}).brows_up && !PUP.turnMood) {
+      if (FV2.brow > 0.05 && (!PUP.brows || PUP.brows === "brows_up")) { PUP.brows = "brows_up"; (PUP.amt ||= {}).brows = Math.min(1, FV2.brow * 1.6); FV2.ownBrows = true; }
+      else if (FV2.brow <= 0.05 && FV2.ownBrows && PUP.brows === "brows_up") { PUP.brows = null; FV2.ownBrows = false; }
+    }
+  }
+  /* the brow lift on the moving take: the band of the current video frame, each row resampled from lower down */
+  const FV2_BAND = { x0: 196, x1: 444, y0: 136, y1: 213, peak: 0.6 };   // photo px (face.json: brows ~175-195, eye tops 221)
+  function fv2BrowDraw(c) {
+    // (the FW photo base: the band comes from the photo, drawn at photo px; see fwPhotoLoad)
+    const ph = fwPhotoOn() && FW.photoCv, v = ph ? FW.photoCv : M3.els[M3.cur], m = ph ? FW_ID6 : M3.tracks[M3.name]?.m?.[m3Frame()];
+    const VW = ph ? 640 : v?.videoWidth, VH = ph ? 852 : v?.videoHeight;
+    if (!v || !m || !VW || (!ph && v.readyState < 2)) return;
+    const kx = c.canvas.width / VW, ky = c.canvas.height / VH, B = FV2_BAND;
+    const P = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];   // photo -> video px
+    const cs = [P(B.x0, B.y0), P(B.x1, B.y0), P(B.x0, B.y1), P(B.x1, B.y1)];
+    const vx0 = Math.max(0, Math.floor(Math.min(...cs.map((p) => p[0])))), vx1 = Math.min(VW, Math.ceil(Math.max(...cs.map((p) => p[0]))));
+    const vy0 = Math.max(0, Math.floor(Math.min(...cs.map((p) => p[1])))), vy1 = Math.min(VH, Math.ceil(Math.max(...cs.map((p) => p[1]))));
+    const w = vx1 - vx0, h = vy1 - vy0;
+    if (w < 8 || h < 8) return;
+    const D = 3.0 * Math.min(1, FV2.brow) * Math.hypot(m[2], m[3]);   // peak lift in video px (<= 3 photo px)
+    const T = FV2.bt || (FV2.bt = document.createElement("canvas")), W2 = FV2.bw || (FV2.bw = document.createElement("canvas"));
+    if (T.width !== w || T.height !== h) { T.width = w; T.height = h; W2.width = w; W2.height = h; FV2.bmask = null; }
+    const tx = T.getContext("2d"), wx = W2.getContext("2d");
+    tx.clearRect(0, 0, w, h); tx.drawImage(v, vx0, vy0, w, h, 0, 0, w, h);
+    wx.globalCompositeOperation = "source-over"; wx.clearRect(0, 0, w, h);
+    const prof = (u) => { const t = Math.max(0, Math.min(1, u < B.peak ? u / B.peak : (1 - u) / (1 - B.peak))); return t * t * (3 - 2 * t); };
+    // 8 strips, each a linear piece of the same remap (dest y <- y + lift(y), continuous at the joins): one drawImage per
+    // ROW (~77 per frame) cost ~5 s of main thread per 25 s greeting at 4x CPU (profile 2026-12-09)
+    const K = 8;
+    for (let k = 0; k < K; k++) {
+      const ya = Math.round(k * h / K), yb = Math.round((k + 1) * h / K);
+      if (yb <= ya) continue;
+      const sa = ya + D * prof(ya / (h - 1)), sb = Math.min(h, yb + D * prof(Math.min(1, yb / (h - 1))));
+      wx.drawImage(T, 0, sa, w, Math.max(0.5, sb - sa), 0, ya, w, yb - ya);
+    }
+    if (!FV2.bmask) {   // soft sides: the lift fades out over the temples (top / bottom need none: the lift is 0 there)
+      const g = wx.createLinearGradient(0, 0, w, 0);
+      g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.12, "rgba(0,0,0,1)"); g.addColorStop(0.88, "rgba(0,0,0,1)"); g.addColorStop(1, "rgba(0,0,0,0)");
+      FV2.bmask = g;
+    }
+    wx.globalCompositeOperation = "destination-in"; wx.fillStyle = FV2.bmask; wx.fillRect(0, 0, w, h); wx.globalCompositeOperation = "source-over";
+    c.drawImage(W2, vx0 * kx, vy0 * ky, w * kx, h * ky);
+  }
+  const FV2API = { text: fv2Text, start: fv2Start, end: fv2End, emotion: fv2Emotion };
+  if (FV2.on) window.__hhFV2API = Object.assign({ live: fv2Live, sentence: fv2Sentence, brow: fv2Brow, tokens: fv2Tokens }, FV2API);   // dev/test
+  /* ---------------- face v2 speaking motion (?face=v2 only, 2026-12-09 "anamlike"; ?fv2anim=0: off) ----------------
+     Owner after the first v2 test: "awkward, the head / body reaction is not there like Anam". Diagnosis (bench run
+     anamlike/v2_before): the head motion was the pre-baked take's (a 4.5-6.5 s LivePortrait pattern played whatever she
+     says: head speed 0.68 px/frame speaking vs 0.60 idle, 68 % of speaking frames still, 12 takes cut in per minute),
+     and the ADD layer moved the whole card rigidly (shirt + logo slid 1:1 with every nod).
+     Now: one WebGL canvas (fv2w) draws the face through a smooth displacement mesh, in photo px (640 x 852):
+       1. the base is the PHOTO (frame 0 of an alpha take, decoded once: fwPhotoLoad), not the moving take: the takes'
+          LivePortrait eyes / face interior drift 2-9 px against their own head (track e vs m), which read as eyes and
+          features sliding once the head path is procedural (?fv2base=take: the live take with its baked head motion
+          undone through `m` / `b` instead, for A/B);
+       2. a procedural pose through the head weight map (m3_headrig_gt.py's: head 1 above the jaw, neck fading
+          462-520 here so the lip cells' chin rides the head, side hair 430-650, shirt 0): head = a real small 3D
+          rotation (yaw / pitch / roll about a pivot behind the face at the neck, with perspective: a turn shifts the
+          face and widens the near side); body = an irregular left / right sway about the hips (periods ~3-8 s, strength
+          wandering, sometimes nearly still; the head rides it 0.2 s ahead), a ~1/3, ~0.25 s late follow of the head,
+          breathing (rate and depth wander). No forward / back lean (owner). The shirt / logo are never warped.
+     The lips, lids, saccades, brow lift (puppet / liplayer / eyelayer canvases, drawn at photo px on the photo base) get
+     the exact head transform as a CSS matrix3d (S * H * S^-1), so they stay glued; the body plates get the body's.
+     Driven by her voice (clip timeline, 60 ms look-ahead): a nod on stressed syllables, a small head bob with the
+     loudness, a new head turn / tilt at each phrase (pause > 200 ms; the eyes lead it aside a moment), a reaction per
+     sentence (question: tilt + chin lift at the end; "!" / enthusiastic: bigger nods, bounce; sorry / concern: head down,
+     slower; key info (numbers, price, address): back to the camera; long explanations: wider side sway), layered-sine
+     drift (never loops); listening: facing them, a held tilt, slow nods; idle: breathing + tiny drift.
+     Eyes on the photo base (sacStepFW, blink options under FV2): steady eye contact, small saccades every 2-5 s, blinks
+     every ~3-6 s (~165 ms, sometimes double) planned at her pauses.
+     v2polish (2026-12-09, owner "movement awkward"): all of the above calmed to presenter level (FW_REACT / FW_LIM: yaw
+     <= 2.5 deg, roll <= 1.2, slower springs, a turn on only some phrases, nods <= ~0.8 deg, sway <= ~1.2 px, no lean);
+     lips / jaw / lids / saccade / brow now drawn inside the warp by the face pass (FWX, below fwColMaj). */
+  const FW = { on: FV2.on && q.get("fv2anim") !== "0" && !POSE.reduce, active: false, dead: false, gl: null, cv: null, t: 0, photoMode: q.get("fv2base") !== "take",
+               els: [], geoAt: 0, W: 0, H: 0, texEl: null, texN: -1, texName: "", wts: null, cssKey: {}, cur: null,
+               m: { y: 0, p: 0, r: 0, vy: 0, vp: 0, vr: 0, yT: 0, pT: 0, rT: 0, env: 0, envL: 0, slow: 0, pk: 0.3,
+                    quiet: 0, inPh: false, peDone: true, onAt: 0, nodAt: 0, pulses: [], bfx: 0, bfy: 0, bph: Math.random() * 6, phAt: 0,
+                    idleAt: 0, react: null, key: false, side: Math.random() < 0.5 ? -1 : 1, wasSp: false, wasHear: false, hearSide: 1 } };
+  window.__hhFW = FW;   // dev/test handle
+  const FW_PIV = [318, 400, -110], FW_PC = [320, 300], FW_D = 650, FW_HIP = [320, 1150], FW_BODYP = [320, 720];
+  // v2polish (owner 2026-12-09 "movement awkward"): presenter-calm ranges. Real presenters are mostly still: small nods
+  // on stressed words, an occasional slow turn. Yaw <= 2.5 deg, roll <= 1.2 deg, slow critically damped springs, a new
+  // turn on only some phrases, no forward / back lean (the old lean state is gone)
+  const FW_REACT = {
+    // mouthfix 2026-12-10 (owner: "no body / speaking reaction like Anam"): back up to a conversational level, between
+    // the first v2 (too busy) and v2polish (too still)
+    plain:   { yaw: [1.3, 3.2], roll: [0.6, 1.4], pitch: 0, nod: 1.8, sway: 1.0, slow: 1.05 },
+    explain: { yaw: [1.6, 3.6], roll: [0.7, 1.5], pitch: 0, nod: 1.8, sway: 1.2, slow: 1.0 },
+    question:{ yaw: [0.8, 2.4], roll: [1.3, 2.3], pitch: -0.8, nod: 1.6, sway: 0.9, slow: 1.05 },
+    enth:    { yaw: [1.3, 3.2], roll: [0.7, 1.5], pitch: -0.6, nod: 2.2, sway: 1.2, slow: 1.2, bounce: 1 },
+    sorry:   { yaw: [0.4, 1.4], roll: [0.8, 1.6], pitch: 1.4, nod: 0.9, sway: 0.5, slow: 0.75 },
+    key:     { yaw: [0.4, 1.8], roll: [0.5, 1.3], pitch: 0, nod: 2.2, sway: 0.8, slow: 1.05 },
+  };
+  const FW_LIM = { yaw: 4.5, roll: 2.4, pitch: 2.8 };
+  // layered sines with incommensurate, per-axis jittered frequencies: smooth and never a visible loop
+  function fwNoise() {
+    const f = [0.067, 0.121, 0.213, 0.347].map((x) => x * (0.85 + 0.3 * Math.random())), ph = f.map(() => Math.random() * 6.283), a = [1, 0.6, 0.35, 0.2];
+    return (t) => { let s = 0; for (let i = 0; i < 4; i++) s += a[i] * Math.sin(6.283 * f[i] * t + ph[i]); return s / 1.6; };
+  }
+  const FW_N = { y: fwNoise(), p: fwNoise(), r: fwNoise(), bx: fwNoise(), br: fwNoise(), l: fwNoise() };
+  // the side sway's own noise: periods ~3-8 s (incommensurate, jittered), about -1..1
+  const FW_SW = (() => { const f = [1 / 7.3, 1 / 4.9, 1 / 3.4].map((x) => x * (0.9 + 0.2 * Math.random())), ph = f.map(() => Math.random() * 6.283), a = [1, 0.55, 0.3];
+    return (t) => (a[0] * Math.sin(6.283 * f[0] * t + ph[0]) + a[1] * Math.sin(6.283 * f[1] * t + ph[1]) + a[2] * Math.sin(6.283 * f[2] * t + ph[2])) / 1.4; })();
+  // 3x3 row-major homographies
+  const h3mul = (A, B) => { const C = new Array(9); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) C[i * 3 + j] = A[i * 3] * B[j] + A[i * 3 + 1] * B[3 + j] + A[i * 3 + 2] * B[6 + j]; return C; };
+  const h3inv = (m) => {
+    const [a, b, c, d, e, f, g, h, i] = m, A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C || 1e-9;
+    return [A / det, -(b * i - c * h) / det, (b * f - c * e) / det, B / det, (a * i - c * g) / det, -(a * f - c * d) / det, C / det, -(a * h - b * g) / det, (a * e - b * d) / det];
+  };
+  const h3T = (x, y) => [1, 0, x, 0, 1, y, 0, 0, 1];
+  const h3S = (k, cx, cy) => [k, 0, cx * (1 - k), 0, k, cy * (1 - k), 0, 0, 1];
+  const h3R = (deg, cx, cy) => { const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return [c, -s, cx - c * cx + s * cy, s, c, cy - s * cx - c * cy, 0, 0, 1]; };
+  // coarse (the body plates): 0.1 px / 1e-4 steps, so a slow sway re-composites the big plate only every few frames
+  const h3css = (m, coarse) => { const k = m[8] || 1, v = [m[0], m[3], 0, m[6], m[1], m[4], 0, m[7], 0, 0, 1, 0, m[2], m[5], 0, m[8]].map((x) => x / k);
+    return "matrix3d(" + v.map((x, i) => (i === 3 || i === 7 ? x.toFixed(9) : i === 12 || i === 13 ? x.toFixed(coarse ? 1 : 3) : x.toFixed(coarse ? 4 : 5))).join(",") + ")"; };
+  // the head: yaw / pitch / roll (deg) about a pivot behind the face at the neck, projected with perspective FW_D
+  function fwHead(yaw, pitch, roll) {
+    const r = Math.PI / 180, cy = Math.cos(yaw * r), sy = Math.sin(yaw * r), cp = Math.cos(pitch * r), sp = Math.sin(pitch * r), cr = Math.cos(roll * r), sr = Math.sin(roll * r);
+    const Ry = [cy, 0, sy, 0, 1, 0, -sy, 0, cy], Rx = [1, 0, 0, 0, cp, sp, 0, -sp, cp], Rz = [cr, -sr, 0, sr, cr, 0, 0, 0, 1];
+    const R = h3mul(Ry, h3mul(Rx, Rz)), [Cx, Cy, Cz] = FW_PIV, [Px, Py] = FW_PC, d = FW_D;
+    const row = (i) => [R[i * 3], R[i * 3 + 1], [Cx, Cy, Cz][i] - R[i * 3] * Cx - R[i * 3 + 1] * Cy - R[i * 3 + 2] * Cz];
+    const [a0, b0, c0] = row(0), [a1, b1, c1] = row(1), [a2, b2, c2] = row(2);
+    return [a0 - Px * a2 / d, b0 - Px * b2 / d, c0 - Px + Px * (1 - c2 / d), a1 - Py * a2 / d, b1 - Py * b2 / d, c1 - Py + Py * (1 - c2 / d), -a2 / d, -b2 / d, 1 - c2 / d];
+  }
+  function fwPulse(axis, a, d) { const P = FW.m.pulses; P.push([performance.now(), axis, a, d]); if (P.length > 12) P.shift(); }
+  /* a sentence starts (chained: react "talking"; S2S: its per-sentence react): pick this sentence's reaction */
+  function fwReact(text, emotion) {
+    if (!FW.on) return;
+    const s = String(text || ""), M = FW.m;
+    let k = "plain";
+    if (/\b(sorry|maaf|maafi|afsos|apolog)/i.test(s) || /माफ|सॉरी|अफ़सोस|अफसोस|क्षमा/.test(s) || emotion === "concerned" || emotion === "empathetic") k = "sorry";
+    else if (/\?["'”)]?\s*$/.test(s)) k = "question";
+    else if (/!["'”)]?\s*$/.test(s) || emotion === "enthusiastic" || emotion === "happy") k = "enth";
+    else if (/\d|lakh|lac|crore|rupe|₹|price|emi|address|showroom|number|km\b|kmpl|variant|लाख|रुपये|कीमत|पता/i.test(s)) k = "key";
+    else if (s.length > 90 || (s.match(/,/g) || []).length >= 2) k = "explain";
+    M.react = FW_REACT[k]; M.reactK = k; M.key = k === "key";
+    fwPhrase(performance.now(), true);
+  }
+  /* a new phrase (her voice starts again after > 200 ms, or a new sentence): maybe the next slow head turn / tilt */
+  function fwPhrase(now, sentence) {
+    const M = FW.m, R = M.react || FW_REACT.plain, r = Math.random;
+    if (!sentence && now - M.phAt < 1700) return;              // v2polish: a turn at most every 2.5 s
+    // v2polish: most phrases keep the pose (presenters hold still); some drift a little, a few take a slow turn
+    if (!sentence && r() < 0.3) return;
+    M.phAt = now;
+    M.side = r() < 0.6 ? -M.side : M.side;
+    let mag = R.yaw[0] + r() * (R.yaw[1] - R.yaw[0]);
+    if (M.key && r() < 0.7) mag = r() * 0.4;                    // key info: back to the camera
+    else if (r() < 0.3) mag *= 0.3;                             // now and then a phrase straight at the customer
+    M.yT = M.side * mag;
+    const rs = r() < 0.65 ? M.side : -M.side;                   // mostly tilts toward the turn
+    M.rT = rs * (R.roll[0] + r() * (R.roll[1] - R.roll[0]));
+    M.pT = R.pitch + (r() - 0.5) * 0.4;
+    if (R.bounce) fwPulse("by", -0.5, 520);
+    if (!sentence && mag > 1.2 && r() < 0.3 && q.get("fwglance") === "1") try { fwGlance(M.side); } catch (e) {}   // 2026-12-10 owner: eye contact throughout (off by default)   // the eyes lead the turn, then come back
+  }
+  /* the pose model: one step per frame (deg, % and photo px) */
+  function fwModel(now, dt) {
+    const M = FW.m, ds = dt / 1000, t = now / 1000, r = Math.random;
+    const sp = speakingNow(), hear = !!FV2.hearAt && now - FV2.hearAt < 700, think = !!FV2.think && !sp;
+    // her loudness, 60 ms ahead on the clip's own timeline (the head leads the voice a little, as people do)
+    let amp = sp ? POSE.amp || 0 : 0;
+    try {
+      const a = SPK.el, tl = sp && a && !a.paused && TL_ON ? TL.get(a.src) : null;
+      if (tl && tl.m) { const ac = SPK.an && SPK.an.context; amp = Math.max(amp, Math.min(1, 0.85 * tlAmpAt(tl, a.currentTime - (ac ? (ac.outputLatency || ac.baseLatency || 0) : 0) + 0.06))); }
+    } catch (e) {}
+    M.env += (amp - M.env) * (1 - Math.exp(-dt / (amp > M.env ? 35 : 110)));
+    M.slow += ((sp ? M.env : 0) - M.slow) * (1 - Math.exp(-dt / 900));
+    M.pk = Math.max(M.env, 0.25, M.pk * Math.exp(-dt / 2000));
+    const rise = M.env - M.envL; M.envL += (M.env - M.envL) * (1 - Math.exp(-dt / 70));
+    const R = M.react || FW_REACT.plain;
+    if (sp) {
+      if (!M.wasSp) { M.idleAt = 0; if (!M.react) fwReact("", ""); }
+      if (amp < 0.05) {
+        M.quiet += dt;
+        if (M.quiet > 200 && !M.peDone) {                       // a phrase ends: the turn is held through the pause, sometimes a small nod
+          M.peDone = true;
+          if (now - M.nodAt > 700 && r() < 0.3) { M.nodAt = now; fwPulse("p", 0.45 * R.nod, 620); }
+        }
+      } else {
+        if (M.quiet > 200 && M.inPh) fwPhrase(now, false);
+        M.quiet = 0; M.inPh = true; M.peDone = false;
+        // a syllable onset; the stressed ones (loud against the recent peak) nod
+        if (rise > 0.06 && now - M.onAt > 170) {
+          M.onAt = now;
+          const st = M.env / M.pk;
+          // v2polish: a small nod on the clearly stressed syllables only (<= ~0.8 deg, ~0.45 s: a nod, not a bob)
+          if (st > 0.66 && now - M.nodAt > 700 && r() < 0.6) {
+            M.nodAt = now; fwPulse("p", (0.35 + 0.55 * Math.min(1, st)) * R.nod, 400 + r() * 140);
+            if (r() < 0.35) fwPulse("r", (r() < 0.5 ? -1 : 1) * 0.35 * R.nod, 520);
+            if (R.bounce) fwPulse("by", -0.35, 380);
+            if (st > 0.85 && now - (FV2.browAt || 0) > 2600 && r() < 0.45) { fv2Brow(0.42, 360); FV2.browAt = now; }
+          }
+        }
+      }
+    } else {
+      M.inPh = false; M.quiet = 0;
+      if (M.wasSp) { M.react = null; M.key = false; M.yT *= 0.3; M.rT *= 0.3; M.pT = 0; }
+      if (hear) {                                               // listening: facing them, a small held tilt
+        if (!M.wasHear) { M.hearSide = r() < 0.5 ? -1 : 1; }
+        M.yT = 0.2 * M.hearSide; M.rT = 0.7 * M.hearSide; M.pT = 0.2;
+      } else if (think) {                                       // thinking: the look aside / up, the head follows a little
+        const sd = (SAC.dx || 0) >= 0 ? 1 : -1;
+        M.yT = 0.6 * sd; M.pT = -0.4; M.rT = -0.3 * sd;
+      } else if (now > M.idleAt) {                              // idle: tiny shifts every 5-10 s
+        M.idleAt = now + 5000 + r() * 5000;
+        M.yT = (r() * 2 - 1) * 0.6; M.rT = (r() * 2 - 1) * 0.35; M.pT = (r() * 2 - 1) * 0.25;
+      }
+    }
+    M.wasSp = sp; M.wasHear = hear;
+    // critically damped springs toward the targets (no overshoot); v2polish: slower (a turn takes ~1-1.5 s, eased in
+    // and out), so a new phrase never starts with a pose jump
+    const spr = (x, v, T, hz) => { const om = 2 * Math.PI * hz; v += (om * om * (T - x) - 2 * om * v) * ds; return [x + v * ds, v]; };
+    const k = sp ? R.slow : 0.8;
+    [M.y, M.vy] = spr(M.y, M.vy, M.yT, 0.4 * k);
+    [M.p, M.vp] = spr(M.p, M.vp, M.pT, 0.4 * k);
+    [M.r, M.vr] = spr(M.r, M.vr, M.rT, 0.36 * k);
+    // pulses (raised cosine: zero speed at both ends)
+    const pul = { p: 0, r: 0, y: 0, by: 0 };
+    M.pulses = M.pulses.filter(([t0, , , d]) => now - t0 < d);
+    for (const [t0, ax, a, d] of M.pulses) pul[ax] += a * (0.5 - 0.5 * Math.cos(2 * Math.PI * (now - t0) / d));
+    // drift + loudness bob
+    // v2polish: the drift is a slow breath of motion, not constant movement; the loudness bob is a hint only
+    const nA = sp ? 0.38 + 0.25 * M.slow : hear ? 0.2 : 0.3;
+    const beat = Math.max(-0.3, M.env - M.slow);
+    const sat = (x, L) => L * Math.tanh(x / L);                // soft limit: no hard stop at the range edge
+    const yaw = sat(M.y + 0.9 * nA * FW_N.y(t) + pul.y + (sp ? 0.3 * beat * M.side : 0), FW_LIM.yaw);
+    const pitch = sat(M.p + 0.45 * nA * FW_N.p(t) + pul.p + (sp ? 0.6 * beat * R.nod : 0), FW_LIM.pitch);
+    const roll = sat(M.r + 0.5 * nA * FW_N.r(t) + pul.r, FW_LIM.roll);
+    // body: ~1/3 of the head's displacement, ~0.25 s late, plus the side sway and breathing (owner 2026-12-09: no
+    // forward / back lean; the body sways left / right while she talks)
+    const Hr = fwHead(yaw, pitch, roll), hc = [Hr[0] * 320 + Hr[1] * 300 + Hr[2], Hr[3] * 320 + Hr[4] * 300 + Hr[5], Hr[6] * 320 + Hr[7] * 300 + Hr[8]];
+    const hx = hc[0] / hc[2] - 320, hy = hc[1] / hc[2] - 300, lag = 1 - Math.exp(-dt / 250);
+    M.bfx += (0.5 * hx - M.bfx) * lag; M.bfy += (0.2 * hy - M.bfy) * lag;
+    // breathing: its rate and depth wander (a fixed-rate breath read as a loop on the head path)
+    M.bph += ds * 2 * Math.PI * (sp ? 0.27 : 0.2) * (1 + 0.22 * FW_N.l(t * 0.7 + 50));
+    const breath = (0.5 - 0.5 * Math.cos(M.bph)) * (sp ? 0.6 : 1) * (0.8 + 0.2 * FW_N.br(t * 0.5 + 30));
+    // side sway: the upper body turns a little about the hips (below the frame), so the shoulders move a few px and the
+    // head a bit more; periods ~3-8 s, its strength wanders on a ~20 s noise (sometimes nearly still), the head leads by
+    // ~0.2 s. M.sw eases the amplitude between speaking / listening / idle.
+    // v2polish: barely visible (<= ~1.2 shoulder px, was 5), slower periods
+    M.sw = (M.sw || 0) + ((sp ? 4.0 * R.sway : hear ? 1.3 : 1.8) - (M.sw || 0)) * (1 - Math.exp(-dt / 1500));
+    const gate = 0.12 + 0.88 * Math.max(0, Math.min(1, 0.55 + 0.75 * FW_N.l(t * 0.35 + 11)));
+    const swayPx = (u) => M.sw * gate * FW_SW(u * 0.6);            // shoulder px (photo)
+    const swDeg = (u) => Math.max(-1.4, Math.min(1.4, swayPx(u) / (FW_HIP[1] - 560) * 57.3));
+    const by = M.bfy - 2.2 * breath + pul.by, broll = 0.32 * roll;
+    const Bm = h3mul(h3T(M.bfx, by), h3mul(h3R(swDeg(t), FW_HIP[0], FW_HIP[1]), h3R(broll, FW_BODYP[0], FW_BODYP[1])));
+    // the head rides on the body's sway (0.2 s ahead) and breathing / bounce; the body's lag-follow of the head is not added to it
+    const Hm = h3mul(h3T(0, pul.by - 1.0 * breath), h3mul(h3R(swDeg(t + 0.2), FW_HIP[0], FW_HIP[1]), Hr));
+    FW.hm = Hm; FW.bm = Bm;
+    FW.cur = { yaw: +yaw.toFixed(3), pitch: +pitch.toFixed(3), roll: +roll.toFixed(3), sway: +swayPx(t).toFixed(2), bx: +M.bfx.toFixed(2), by: +by.toFixed(2), env: +M.env.toFixed(3), k: M.reactK || "" };
+  }
+  /* head weight per photo point (m3_headrig_gt.py head_weight, on a 4 px grid), from the photo (the poster still) */
+  function fwWeights(src) {
+    const GW = 160, GH = 213, c = document.createElement("canvas"); c.width = GW; c.height = GH;
+    const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(src, 0, 0, GW, GH);
+    const d = x.getImageData(0, 0, GW, GH).data; let w = new Float32Array(GW * GH);
+    const sm = (e0, e1, v) => { const u = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return u * u * (3 - 2 * u); };
+    for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+      const X = (i + 0.5) * 4, Y = (j + 0.5) * 4, o = (j * GW + i) * 4, lum = (d[o] + d[o + 1] + d[o + 2]) / 3;
+      const shirt = d[o + 3] > 127 && d[o] - d[o + 2] < 4 && lum < 95;
+      const centre = sm(205, 245, X) * (1 - sm(395, 435, X));
+      // the neck fades a little lower than the rig's (462-520 vs 425-485): the lip cells reach y 461 (chin + jaw line)
+      // and ride the head transform, so the skin under them must too
+      const R = centre * (1 - sm(462, 520, Y)) + (1 - centre) * (1 - sm(430, 650, Y));
+      w[j * GW + i] = Y < 430 ? R : shirt ? 0 : R;
+    }
+    for (let pass = 0; pass < 3; pass++) {                      // ~ the rig's blur (sigma 6 px)
+      const o = new Float32Array(w.length);
+      for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) { let s = 0, n = 0; for (let k = -1; k <= 1; k++) { const ii = i + k; if (ii >= 0 && ii < GW) { s += w[j * GW + ii]; n++; } } o[j * GW + i] = s / n; }
+      for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) { let s = 0, n = 0; for (let k = -1; k <= 1; k++) { const jj = j + k; if (jj >= 0 && jj < GH) { s += o[jj * GW + i]; n++; } } w[j * GW + i] = s / n; }
+    }
+    return (px, py) => w[Math.max(0, Math.min(GH - 1, Math.round(py / 4 - 0.5))) * GW + Math.max(0, Math.min(GW - 1, Math.round(px / 4 - 0.5)))];
+  }
+  /* the photo base (default; ?fv2base=take: the live take through the mesh instead): frame 0 of an alpha take (every take
+     starts on the photo, with her matte), decoded once into FW.photoCv. Measured 2026-12-09: LivePortrait's eyes / face
+     interior move 2-9 photo px against the head in the hv2 takes (track e vs m); with the head path now procedural that
+     read as eyes and features sliding in a still head. The photo base has none of it, the lids / saccade sprite / lip
+     cells are cut from the same photo (no seam, no ghost lid), and the texture is uploaded once instead of per frame. */
+  function fwPhotoLoad() {
+    if (FW.photoOk || FW.photoBusy || FW.dead) return;
+    const src = M3.els[M3.cur]?.currentSrc; if (!src) return;
+    FW.photoBusy = true;
+    const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.crossOrigin = "anonymous";
+    const done = (ok) => {
+      if (ok && v.videoWidth === 640 && v.videoHeight === 852) {
+        const c = document.createElement("canvas"); c.width = 640; c.height = 852;
+        try { c.getContext("2d").drawImage(v, 0, 0); FW.photoCv = c; FW.photoOk = true; fv2Ev("fw_photo"); } catch (e) { FW.photoFail = (FW.photoFail || 0) + 1; }
+      } else FW.photoFail = (FW.photoFail || 0) + 1;
+      FW.photoBusy = false; v.removeAttribute("src"); try { v.load(); } catch (e) {}
+    };
+    v.onloadeddata = () => { if (v.currentTime > 0.001) { v.onseeked = () => done(true); v.currentTime = 0; } else done(true); };
+    v.onerror = () => done(false);
+    setTimeout(() => { if (FW.photoBusy) done(false); }, 8000);
+    v.src = src;
+  }
+  function fwGL() {
+    if (FW.gl || FW.dead) return FW.gl;
+    if (FW.photoMode && !FW.photoOk) { if ((FW.photoFail || 0) < 3) fwPhotoLoad(); else FW.photoMode = false; return null; }
+    const src = FW.photoMode ? FW.photoCv : $("poster")?.naturalWidth === 640 && $("poster").complete ? $("poster") : M3.els[M3.cur];
+    if (!src || !(src.naturalWidth || src.videoWidth || src.width)) return null;
+    try {
+      const cv = document.createElement("canvas"); cv.className = "fv2w"; cv.setAttribute("aria-hidden", "true");
+      // v2polish: WebGL2 first (mipmaps on the non-power-of-two 2x textures); the GLSL 100 shaders run on both
+      const gopt = { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: "low-power" };
+      let gl = FWX.want && q.get("fwxgl1") !== "1" ? cv.getContext("webgl2", gopt) : null; FW.gl2 = !!gl;
+      if (!gl) gl = cv.getContext("webgl", gopt);
+      if (!gl) { FW.dead = true; return null; }
+      FW.sh = (type, s) => { const o = gl.createShader(type); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+      const sh = (type, s) => { const o = gl.createShader(type); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+      const pr = gl.createProgram();
+      gl.attachShader(pr, sh(gl.VERTEX_SHADER, `attribute vec2 aR; attribute float aW; uniform mat3 uHi, uBi, uM; uniform vec2 uS; varying vec2 vUV;
+        void main() { vec3 h = uHi * vec3(aR, 1.0); vec3 b = uBi * vec3(aR, 1.0); vec2 p = mix(b.xy / b.z, h.xy / h.z, aW);
+          vec2 q = mix(p + uS, (uM * vec3(p, 1.0)).xy, aW); vUV = q / vec2(640.0, 852.0);
+          gl_Position = vec4(aR.x / 320.0 - 1.0, 1.0 - aR.y / 426.0, 0.0, 1.0); }`));
+      gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `precision mediump float; uniform sampler2D uT; varying vec2 vUV; void main() { gl_FragColor = texture2D(uT, vUV); }`));
+      gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error("link");
+      gl.useProgram(pr);
+      const wf = fwWeights(src), xs = [], ys = [];
+      for (let x = 0; x < 640; x += 16) xs.push(x); xs.push(640);
+      for (let y = 0; y < 852; y += 16) ys.push(y); ys.push(852);
+      const V = new Float32Array(xs.length * ys.length * 3); let n = 0;
+      for (const y of ys) for (const x of xs) { V[n++] = x; V[n++] = y; V[n++] = wf(x, y); }
+      const I = []; const nx = xs.length;
+      for (let j = 0; j < ys.length - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i; I.push(a, a + 1, a + nx, a + 1, a + nx + 1, a + nx); }
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, V, gl.STATIC_DRAW);
+      FW.ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, FW.ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(I), gl.STATIC_DRAW);
+      const aR = gl.getAttribLocation(pr, "aR"), aW = gl.getAttribLocation(pr, "aW");
+      FW.pr = pr; FW.aR = aR; FW.aW = aW; FW.gx = xs; FW.gy = ys;
+      gl.enableVertexAttribArray(aR); gl.vertexAttribPointer(aR, 2, gl.FLOAT, false, 12, 0);
+      gl.enableVertexAttribArray(aW); gl.vertexAttribPointer(aW, 1, gl.FLOAT, false, 12, 8);
+      const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex); FW.tex = tex;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);   // premultiplied texels: no dark fringe at the matte edge when filtered
+      FW.u = { Hi: gl.getUniformLocation(pr, "uHi"), Bi: gl.getUniformLocation(pr, "uBi"), M: gl.getUniformLocation(pr, "uM"), S: gl.getUniformLocation(pr, "uS") };
+      FW.nI = I.length;
+      if (FW.photoMode) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, FW.photoCv);   // once
+      cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); FW.dead = true; fwOff(); });
+      PUP.cvs.parentNode.insertBefore(cv, PUP.cvs);              // above the take <video>s, under the lips / lids / brows
+      FW.cv = cv; FW.gl = gl;
+      if (FW.photoMode) fwxLoad();
+      return gl;
+    } catch (e) { FW.dead = true; fv2Ev("fw_gl_fail", String(e).slice(0, 80)); return null; }
+  }
+  const FW_ID6 = [1, 0, 0, 1, 0, 0];
+  // the take affine the overlays (lips, lids, brow lift) are drawn through: identity on the photo base
+  const fwPhotoOn = () => FW.active && FW.photoMode;
+  const fwAff = (a) => (FW.active && FW.photoMode ? FW_ID6 : a);
+  const fwColMaj = (m) => new Float32Array([m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]]);
+  /* ---------------- v2polish (2026-12-09): the face pass of the FW canvas (?face=v2 photo base; ?fwx=0: off) ----------------
+     Owner on the v2 card: "movement awkward, a bit blurry, the lips' speaking style awkward". The lips, lids, saccades and
+     brow lift were separate 640-px canvases (lip cells swapped whole, no jaw) pasted over the warped photo. Now they are
+     drawn INSIDE the head warp by one fragment shader (program B, over the face's grid cells only; program A draws the
+     rest as before), so they can never slide against the head, and every texture is 2x:
+       - base2x.webp: EDSR x2 of base.png (OpenCV dnn, tran_moment/motion/models/EDSR_x2.pb), back-projected so it
+         area-downsamples to base.png (identity / colour locked; mean |diff| 0.02). Used when the card needs > 640 device
+         px (mipmapped on WebGL2); the take's own matte is kept (its alpha, scaled).
+       - JAW: the mouth opening is a displacement field, not a picture swap. Opening D (photo px, lower lip): the seam
+         (parabola fitted to the photo's lip line) parts into a lens (corners anchored) filled by the photo's own dark lip
+         line, the lower lip moves down by D, the chin by 0.6 D, the jaw line follows (fading to the cheeks), the neck
+         takes it up over 430-472 so the collar never moves. Upper lip / nose: untouched.
+       - LIP CELLS only to show the teeth on bigger openings, as a MORPH: a cell is sampled through the same field with
+         its own lower-lip drop / chin share taken out (fwx.json cells: small 9.2 px, L 16.2), so both images of a
+         crossfade put the lower lip and chin at the same place (no double lip). Ladder: photo + warp up to 4.5 px,
+         photo -> small (4.5-9.2), small -> L (12-16.2); m / b / p: photo -> the closed cell. Round vowels: the lips
+         drawn ~9 % narrower.
+       - Openness: the lp engine's target (cue x loudness, LIP.to) times the clip loudness against its recent peak
+         (syllable rhythm), through an envelope (attack 40 ms, release 90 ms).
+       - Eyes: a blink crossfades two neighbouring closure rows of the photo's own lids (smooth, no 8-step lid); the
+         saccade shifts the iris / sclera inside each aperture (a displacement, no pasted patch); the brow lift is the
+         same band remap as fv2BrowDraw. */
+  const FWX = { want: FW.on && q.get("fwx") !== "0", DK: 14, DMAX: 15 };   // mouthfix 2026-12-10: a little smaller (was 14.5 / 16.5)   // D = DK * o^1.15 photo px (bench: mean voiced opening ~ the 2026-12-09 v2 level)
+  const fwxOn = () => !!(FW.active && FW.photoMode && FW.x && FW.x.glOk);
+  window.__hhFWX = FWX;   // dev/test handle
+  function fwxLoad() {
+    if (FW.x || !FWX.want) return;
+    const X = FW.x = { ok: false, ready: false, glOk: false, hi: false, o: 0, c: 0, rd: 0, D: 0, pairK: "", lidF: 0, sacOn: false, sx: 0, sy: 0, t: 0 };
+    fetch("/avatar_puppet_v2/fwx.json").then((r) => (r.ok ? r.json() : null)).then((j) => {
+      if (!j?.lips || !j?.lids || !j.base2x || !j.cells) return;
+      const ld = (f) => new Promise((res) => { const im = new Image(); im.decoding = "async"; im.onload = () => res(im); im.onerror = () => res(null);
+        im.src = "/avatar_puppet_v2/" + f + "?v=" + encodeURIComponent(FV2.lips?.version || "1"); });
+      X.j = j;
+      X.loadBase = () => { if (!X.bP) X.bP = ld(j.base2x).then((im) => { X.bi = im; }); };
+      Promise.all([ld(j.lips.file), ld(j.lids.file)]).then(([li, le]) => { if (li && le && FV2.lips) { X.li = li; X.le = le; X.ready = true; } });
+    }).catch(() => {});
+  }
+  function fwxTex(gl, im, unit) {
+    const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
+    const mip = FW.gl2 && q.get("fwxmip") !== "0";
+    if (mip) gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.activeTexture(gl.TEXTURE0);
+    return t;
+  }
+  // the 2x base with the take's matte: the photo canvas (alpha) scaled x2, its colour replaced by base2x (source-in)
+  function fwxHi() {
+    const X = FW.x, gl = FW.gl;
+    if (!X || X.tHi || !X.bi || !FW.photoCv || !gl || X.hiDead) return;
+    try {
+      const c = document.createElement("canvas"); c.width = 1280; c.height = 1704;
+      const x = c.getContext("2d"); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high";
+      x.drawImage(FW.photoCv, 0, 0, 1280, 1704); x.globalCompositeOperation = "source-in"; x.drawImage(X.bi, 0, 0, 1280, 1704);
+      X.tHi = fwxTex(gl, c, 0); FW.geoAt = 0; fv2Ev("fwx_hi"); X.hiMin = -1;
+    } catch (e) { X.hiDead = true; fv2Ev("fwx_hi_fail", String(e).slice(0, 80)); }
+  }
+  function fwxGL() {
+    const X = FW.x, gl = FW.gl;
+    if (!X || X.glOk || X.glDead || !X.ready || !gl || !FW.pr) return;
+    try {
+      const pr = gl.createProgram();
+      gl.attachShader(pr, FW.sh(gl.VERTEX_SHADER, `attribute vec2 aR; attribute float aW; uniform mat3 uHi, uBi, uM; uniform vec2 uS; varying vec2 vP;
+        void main() { vec3 h = uHi * vec3(aR, 1.0); vec3 b = uBi * vec3(aR, 1.0); vec2 p = mix(b.xy / b.z, h.xy / h.z, aW);
+          vP = mix(p + uS, (uM * vec3(p, 1.0)).xy, aW);
+          gl_Position = vec4(aR.x / 320.0 - 1.0, 1.0 - aR.y / 426.0, 0.0, 1.0); }`));
+      gl.attachShader(pr, FW.sh(gl.FRAGMENT_SHADER, `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D uT, uL, uE;
+uniform vec4 uJ, uP, uA, uLB, uBr, uEL, uER, uSc, uEB, uX; uniform vec3 uSm; uniform vec2 uLG;
+varying vec2 vP;
+const vec2 PH = vec2(640.0, 852.0);
+float vprof(float y, float rho) { return mix(1.0, rho, smoothstep(366.0, 424.0, y)) * (1.0 - smoothstep(430.0, 472.0, y)); }
+// source y of a dest point: dest lower lip at +D, the source's own at +A (its chin share rho)
+float gYY, gG, gEX;   // mouthfix 2026-12-10: the gap point (px below the upper lip edge, gap height, |x| to the corner 0..1)
+float jawY(vec2 p, float D, float A, float rho, out float gw) {
+  gw = 0.0; gYY = -1.0; gG = 0.0; gEX = 1.0;
+  float dx = p.x - uJ.z, u = clamp(dx / uJ.w, -1.0, 1.0);
+  float ys = uSm.x + uSm.y * u + uSm.z * u * u - 0.6;
+  if (p.y < ys) return p.y;
+  float ux = min(1.0, abs(dx) / uJ.w);
+  float lens = pow(max(0.0, 1.0 - ux * ux), 1.15);   // mouthfix: opens most at the middle, tapering into the corners
+  float wide = 1.0 - smoothstep(40.0, 105.0, abs(dx));
+  float h = mix(lens, wide, smoothstep(ys + 4.0, 424.0, p.y));
+  float g = 1.2 + D * h;
+  if (p.y < ys + g) {
+    gYY = p.y - ys; gG = g; gEX = abs(u);
+    // the parted lips' shadow: deepest mid-gap, none at the lips' inner edges, grows with the gap (none at <= 1 px)
+    float s = (p.y - ys) / g;
+    gw = pow(max(0.0, sin(3.14159 * s)), 0.7) * clamp((D * h - 1.0) / 4.0, 0.0, 1.0);
+    return ys + (p.y - ys) * (1.2 + A * h) / g;
+  }
+  return p.y - (D * vprof(p.y, 0.6) - A * vprof(p.y, rho)) * h;
+}
+vec4 cell(float k, vec2 s) {
+  vec2 c = (s - uLB.xy) / uLB.zw, cc = clamp(c, 0.002, 0.998);
+  vec4 v = texture2D(uL, (vec2(mod(k, uLG.x), floor(k / uLG.x)) + cc) / uLG);
+  return v * step(0.0, c.x) * step(c.x, 1.0) * step(0.0, c.y) * step(c.y, 1.0) * step(0.0, k);
+}
+void main() {
+  vec2 p = vP;
+  float mR = 1.0 - smoothstep(0.55, 1.0, length((p - vec2(uJ.z, 345.0)) / vec2(64.0, 34.0)));
+  // smile 2026-12-10: uX.x = wide vowel (corners out), uX.y = smile (corners + cheeks up, lower lids up)
+  vec2 q = vec2(uJ.z + (p.x - uJ.z) * (1.0 + 0.09 * uJ.y * mR - 0.10 * uX.x * mR), p.y);
+  float cu = clamp((q.x - uJ.z) / uJ.w, -1.0, 1.0), cdx = abs(q.x - uJ.z) / uJ.w;
+  float ysC = uSm.x + uSm.y * cu + uSm.z * cu * cu;
+  float cw = smoothstep(0.35, 1.0, cdx) * (1.0 - smoothstep(1.05, 1.6, cdx)) * (1.0 - smoothstep(9.0, 22.0, abs(q.y - ysC)));
+  float ck = exp(-pow((cdx - 1.3) / 0.45, 2.0)) * exp(-pow((q.y - (ysC - 24.0)) / 16.0, 2.0));
+  q.y += uX.y * (4.6 * cw + 2.6 * ck);
+  // the upper lip lifts a little as the mouth opens (a real mouth opens both ways)
+  float Up = 0.22 * uJ.x * pow(max(0.0, 1.0 - min(1.0, cdx * cdx)), 1.15);
+  vec2 qJ = vec2(q.x, q.y + Up * smoothstep(ysC - 20.0, ysC - 9.0, q.y));
+  float gw, g1, g2;
+  vec2 sB = vec2(q.x, jawY(qJ, uJ.x + Up, 0.0, 0.6, gw));
+  float yy = gYY, gg = gG, ex = gEX;
+  vec2 e1 = (p - uEL.xy) / uEL.zw, e2 = (p - uER.xy) / uER.zw;
+  sB -= uSc.xy * ((1.0 - smoothstep(0.62, 1.0, length(e1))) + (1.0 - smoothstep(0.62, 1.0, length(e2))));
+  // a smile reaches the eyes: the lower lids rise a little
+  sB.y += uX.y * 1.9 * (smoothstep(-0.1, 0.5, e1.y) * (1.0 - smoothstep(0.8, 1.5, length(e1))) + smoothstep(-0.1, 0.5, e2.y) * (1.0 - smoothstep(0.8, 1.5, length(e2))));
+  float bv = (p.y - 136.0) / 77.0;
+  if (bv > 0.0 && bv < 1.0) { float t = bv < 0.6 ? bv / 0.6 : (1.0 - bv) / 0.4; t = t * t * (3.0 - 2.0 * t);
+    sB.y += uBr.x * t * smoothstep(uBr.y, uBr.y + 30.0, p.x) * (1.0 - smoothstep(uBr.z - 30.0, uBr.z, p.x)); }
+  vec4 b = texture2D(uT, sB / PH);
+  // inside the parted lips: the photo's own lip line darkened toward a warm mouth-interior tone (never black)
+  // mouthfix (owner 2026-12-10: "black dot in the middle of the mouth", lips blurry): the lip cells (LivePortrait
+  // renders: softer than the photo, a dark gap between the front teeth) are no longer used; the opening is drawn
+  // here at the photo's own sharpness: a warm cavity, a smooth upper-teeth band (no tooth gaps, so no dark dots),
+  // a tongue hint on big openings, soft inner lip edges
+  if (yy >= 0.0) {
+    float gap = gg - 1.2, s = yy / gg;
+    float fade = clamp((gap - 0.8) / 2.2, 0.0, 1.0);
+    vec3 cav = mix(vec3(0.55, 0.26, 0.25), vec3(0.34, 0.13, 0.13), smoothstep(0.15, 0.75, s)) * (1.0 - 0.4 * ex * ex);
+    cav = mix(cav, vec3(0.66, 0.34, 0.33), 0.6 * smoothstep(0.6, 1.0, s) * smoothstep(6.0, 11.0, uJ.x) * (1.0 - smoothstep(0.3, 0.75, ex)));
+    // teeth 2026-12-10 (owner: "teeth not real, upper and lower"): an arch of separate teeth, upper and lower. The arch
+    // position is asin(x) so the side teeth narrow in perspective; each tooth is convex (lit centre), with a rounded
+    // biting edge, a soft ivory-grey line between teeth (never black), a slightly translucent tip, the root end in the
+    // upper lip's shadow. Lower teeth: smaller, in shadow, only on the wider openings.
+    float dxp = q.x - uJ.z;
+    float arc = asin(clamp(dxp / (uJ.w * 0.92), -0.999, 0.999)) / 1.5708;
+    float uU = pow(abs(arc), 1.2) * 5.4, cU = 2.0 * fract(uU) - 1.0, nU = floor(uU);
+    float tH = min(gap * 0.6, 6.2) * smoothstep(1.8, 4.5, uJ.x) * (1.0 - 0.1 * min(nU, 4.0));
+    float eU = tH * (1.0 - 0.2 * pow(abs(cU), 3.0));
+    float mU = (1.0 - smoothstep(eU - 0.7, eU + 0.3, yy)) * (1.0 - smoothstep(0.45, 0.8, ex)) * step(0.01, tH);
+    float bdU = smoothstep(0.84, 1.0, abs(cU));
+    vec3 tU = vec3(0.95, 0.91, 0.85) * (0.84 + 0.16 * (1.0 - cU * cU)) * (1.0 - 0.17 * bdU);
+    tU *= 0.72 + 0.28 * smoothstep(0.0, 1.6, yy);                                  // the upper lip's shadow on the teeth
+    tU = mix(tU, vec3(0.74, 0.75, 0.79), 0.3 * smoothstep(eU - 1.5, eU, yy));        // translucent biting edge
+    tU *= 1.0 - 0.38 * ex * ex;                                                     // the arch turns away into the corners
+    float yb = gg - yy;
+    float uL = abs(arc) * 7.0, cL = 2.0 * fract(uL) - 1.0;
+    float lH = min(gap * 0.26, 3.2) * smoothstep(5.0, 10.0, uJ.x);
+    float eL = lH * (1.0 - 0.25 * pow(abs(cL), 3.0));
+    float mL = (1.0 - smoothstep(eL - 0.6, eL + 0.3, yb)) * (1.0 - smoothstep(0.32, 0.62, ex)) * step(0.01, lH);
+    vec3 tL = vec3(0.86, 0.82, 0.77) * (0.8 + 0.2 * (1.0 - cL * cL)) * (1.0 - 0.17 * smoothstep(0.84, 1.0, abs(cL))) * 0.8;
+    tL *= 0.8 + 0.2 * smoothstep(0.0, 1.2, yb);
+    vec3 ic = mix(cav, tL, mL * 0.95);
+    ic = mix(ic, tU, mU * 0.96);
+    float edge = smoothstep(-0.3, 0.35, yy) * smoothstep(0.0, 0.9, gg - yy);
+    b.rgb = mix(b.rgb, ic * b.a, fade * edge);
+    b.rgb = mix(b.rgb, vec3(0.45, 0.20, 0.20) * b.a, (1.0 - fade) * 0.35 * gw);
+  }
+  vec4 cX = cell(uP.x, vec2(q.x, jawY(q, uJ.x, uA.x, uA.y, g1)));
+  vec4 cY = cell(uP.y, vec2(q.x, jawY(q, uJ.x, uA.z, uA.w, g2)));
+  vec4 col = mix(cX + b * (1.0 - cX.a), cY + b * (1.0 - cY.a), uP.z);
+  vec2 lc = (p - uEB.xy) / uEB.zw, lcc = clamp(lc, 0.003, 0.997);
+  float lv = uSc.z, l0 = floor(lv);
+  vec4 la = texture2D(uE, vec2(lcc.x, (min(l0, 8.0) + lcc.y) / 9.0));
+  vec4 lb = texture2D(uE, vec2(lcc.x, (min(l0 + 1.0, 8.0) + lcc.y) / 9.0));
+  vec4 lid = mix(la, lb, lv - l0) * step(0.0, lc.x) * step(lc.x, 1.0) * step(0.0, lc.y) * step(lc.y, 1.0) * step(0.001, lv);
+  gl_FragColor = lid + col * (1.0 - lid.a);
+}`));
+      gl.bindAttribLocation(pr, FW.aR, "aR"); gl.bindAttribLocation(pr, FW.aW, "aW");
+      gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error("fwx link " + gl.getProgramInfoLog(pr));
+      const U = {}; for (const n of ["uHi", "uBi", "uM", "uS", "uT", "uL", "uE", "uJ", "uP", "uA", "uLB", "uBr", "uEL", "uER", "uSc", "uEB", "uSm", "uLG", "uX"]) U[n] = gl.getUniformLocation(pr, n);
+      // the face's grid cells only (dest x 160-480, y 112-512: the eyes, brows, mouth and jaw with the head's full range)
+      const xs = FW.gx, ys = FW.gy, nx = xs.length, I = [];
+      for (let j = 0; j < ys.length - 1; j++) for (let i = 0; i < nx - 1; i++) {
+        if (xs[i] < 160 || xs[i + 1] > 480 || ys[j] < 112 || ys[j + 1] > 512) continue;
+        const a = j * nx + i; I.push(a, a + 1, a + nx, a + 1, a + nx + 1, a + nx);
+      }
+      X.ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, X.ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(I), gl.STATIC_DRAW); X.nI = I.length;
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, FW.ib);
+      X.tL = fwxTex(gl, X.li, 1); X.tE = fwxTex(gl, X.le, 2);
+      gl.bindTexture(gl.TEXTURE_2D, FW.tex);
+      X.pr = pr; X.U = U;
+      const J = X.j, idx = FV2.lipIdx || {};
+      X.cell = (n) => { const c = J.cells[n]; return c && idx[n] != null ? { i: idx[n], A: c[0], rho: c[1] } : null; };
+      const E = (s) => { const o = pt(`eye_${s}_outer`), i = pt(`eye_${s}_inner`), tp = pt(`eye_${s}_top`), bt = pt(`eye_${s}_bottom`);
+        return o && i && tp && bt ? [(o.x + i.x) / 2, (tp.y + bt.y) / 2 + 0.5, Math.abs(i.x - o.x) * 0.36, Math.max(3, bt.y - tp.y) * 0.58] : [-99, -99, 1, 1]; };
+      X.eL = E("l"); X.eR = E("r");
+      X.glOk = true; fv2Ev("fwx_on", FW.gl2 ? "gl2" : "gl1");
+    } catch (e) { X.glDead = true; fv2Ev("fwx_fail", String(e).slice(0, 160)); try { gl.useProgram(FW.pr); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, FW.ib); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, FW.tex); } catch (e2) {} }
+  }
+  /* per frame: openness envelope -> jaw D and the cell pair; blink level, saccade, brow (photo px) */
+  function fwxStep(now, dt) {
+    const X = FW.x, M = FW.m, sp = speakingNow(), e = (tau) => 1 - Math.exp(-dt / tau);
+    const live = !!LIP.ta && (sp || LIP.a > 0);
+    const cT = live && LIP.to <= -0.5 ? 1 : 0;
+    const rel = Math.min(1, (M.env || 0) / Math.max(0.2, M.pk || 0.3));
+    let T = live && LIP.to > 0 ? Math.min(1, LIP.to) * (0.55 + 0.45 * rel) : 0;
+    if (live && (M.env || 0) < 0.045) T = Math.min(T, 0.06);   // 2026-12-10: the lips close in the small gaps between words (her voice is silent there)
+    // attack 40 ms, release 90 ms between syllables; into a pause / closure 55 ms (lips meet between words)
+    X.o += (T - X.o) * e(T > X.o ? 40 : T > 0 ? 90 : 55); if (X.o < 1e-3 && !T) X.o = 0;
+    X.c += (cT - X.c) * e(cT > X.c ? 30 : 60); if (X.c < 1e-3 && !cT) X.c = 0;
+    const rT = live && LIP.tw <= -0.4 && T > 0 ? 1 : 0; X.rd += (rT - X.rd) * e(80);
+    // smile 2026-12-10: wide vowels (E / I) stretch the corners; a smile that follows the talk (warm by default,
+    // bigger on happy / enthusiastic lines, gone on sorry, friendly while listening)
+    const wT = live && LIP.tw > 0.25 && LIP.tw <= 1.2 && T > 0 ? Math.min(1, LIP.tw) : 0; X.wd = (X.wd || 0) + (wT - (X.wd || 0)) * e(70);
+    const rk = FW.m.reactK || "", hearX = !!FV2.hearAt && now - FV2.hearAt < 700;
+    let sT = sp ? (rk === "enth" ? 0.8 : rk === "sorry" ? 0 : rk === "question" ? 0.45 : rk === "key" ? 0.3 : 0.4) : hearX ? 0.5 : 0.3;
+    if (q.get("fwxsm") === "0") sT = 0;
+    X.sm = (X.sm || 0) + (sT - (X.sm || 0)) * e(sT > (X.sm || 0) ? 380 : 600);
+    const D = X.D = FWX.force != null ? FWX.force : Math.min(FWX.DMAX, FWX.DK * Math.pow(X.o, 0.95)) * (1 - X.c);   // (force: dev/test)
+    // the pair (X, Y, t): -1 = the photo itself
+    const sm = (a, b, v) => { const u = Math.max(0, Math.min(1, (v - a) / (b - a))); return u * u * (3 - 2 * u); };
+    const S = X.cell("small"), L = X.cell("L"), C = X.cell("closed");
+    let P = [null, null, 0];
+    if (X.c > 0.01 && D < 3 && C) P = [null, C, X.c];
+    else if (S && D >= 4.5 && D < S.A) P = [null, S, sm(4.5, S.A, D)];
+    else if (S && L && D >= S.A && D < 12) P = [S, S, 0];
+    else if (S && L && D >= 12 && D < L.A) P = [S, L, sm(12, L.A, D)];
+    else if (L && D >= L.A) P = [L, L, 0];
+    else if (S && !L && D >= S.A) P = [S, S, 0];
+    if (q.get("fwxcell") !== "1") P = [null, null, 0];   // mouthfix 2026-12-10: photo + drawn interior only (?fwxcell=1: the old cells)
+    X.P = P; X.pairK = (P[0] ? P[0].i : "p") + ">" + (P[1] ? P[1].i : "p") + ":" + P[2].toFixed(2);
+    // eyes: saccade target (card px -> photo px), a fast ease (~15 ms: a saccade is quick but not a one-frame jump)
+    const cpp = Math.max(0.2, (FW.W || 400) / 640 * 1.06);
+    const tx = X.sacOn ? (SAC.dx || 0) / cpp : 0, ty = X.sacOn ? (SAC.dy || 0) / cpp : 0;
+    X.sx += (tx - X.sx) * e(15); X.sy += (ty - X.sy) * e(15);
+  }
+  function fwxDraw(gl, Hi, Bi, Mu, bu) {
+    const X = FW.x, U = X.U, P = X.P || [null, null, 0], LB = X.j.lips.box, EB = X.j.lids.box, sm = X.j.seam;
+    gl.useProgram(X.pr); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, X.ib);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, X.tL);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, X.tE);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(U.uT, 0); gl.uniform1i(U.uL, 1); gl.uniform1i(U.uE, 2);
+    gl.uniformMatrix3fv(U.uHi, false, Hi); gl.uniformMatrix3fv(U.uBi, false, Bi); gl.uniformMatrix3fv(U.uM, false, Mu); gl.uniform2f(U.uS, bu[0], bu[1]);
+    gl.uniform4f(U.uJ, X.D, X.rd, sm[3], sm[4]); gl.uniform4f(U.uX, X.wd || 0, X.sm || 0, 0, 0); gl.uniform3f(U.uSm, sm[0], sm[1], sm[2]);
+    gl.uniform4f(U.uP, P[0] ? P[0].i : -1, P[1] ? P[1].i : -1, P[2], 0);
+    gl.uniform4f(U.uA, P[0] ? P[0].A : 0, P[0] ? P[0].rho : 0.6, P[1] ? P[1].A : 0, P[1] ? P[1].rho : 0.6);
+    gl.uniform4f(U.uLB, LB[0], LB[1], LB[2], LB[3]); gl.uniform2f(U.uLG, X.j.lips.grid[0], X.j.lips.grid[1]);
+    gl.uniform4f(U.uBr, 3.0 * Math.min(1, FV2.brow || 0), 196, 444, 0);
+    gl.uniform4f(U.uEL, X.eL[0], X.eL[1], X.eL[2], X.eL[3]); gl.uniform4f(U.uER, X.eR[0], X.eR[1], X.eR[2], X.eR[3]);
+    gl.uniform4f(U.uSc, X.sx, X.sy, Math.max(0, Math.min(8, (FWX.forceLid != null ? FWX.forceLid : X.lidF || 0) * 8)), 0);
+    gl.uniform4f(U.uEB, EB[0], EB[1], EB[2], EB[3]);
+    gl.drawElements(gl.TRIANGLES, X.nI, gl.UNSIGNED_SHORT, 0);
+  }
+  // an element's own CSS transform (a scale about its origin, e.g. the 1.06 cover scale), read before ours replaces it
+  function fwBase(el) {
+    if (el.__fwB) return el.__fwB;
+    const cs = getComputedStyle(el), mt = /matrix\(([^)]+)\)/.exec(cs.transform || ""), v = mt ? mt[1].split(",").map(parseFloat) : null;
+    const [ox, oy] = (cs.transformOrigin || "0 0").split(" ").map(parseFloat), w = el.offsetWidth || 1, h = el.offsetHeight || 1;
+    return (el.__fwB = { k: v ? Math.hypot(v[0], v[1]) : 1, fx: (ox || 0) / w, fy: (oy || 0) / h });
+  }
+  // an element's own CSS scale (the 1.06 cover scale): the cached base while FW's matrix3d replaces its transform
+  function cssScaleOf(el) {
+    if (el && el.__fwB) return el.__fwB.k;
+    const km = /^matrix\(([^,]+)/.exec(getComputedStyle(el).transform || "");
+    return km ? parseFloat(km[1]) || 1 : 1;
+  }
+  function fwSetCss(el, X, coarse) {
+    if (!el.offsetWidth) return;                               // not shown (e.g. the MP4 underlay under alpha takes): its base is read once it is
+    const b = fwBase(el), o = [el.offsetLeft || 0, el.offsetTop || 0];
+    const E = h3S(b.k, b.fx * el.offsetWidth, b.fy * el.offsetHeight);
+    const T = h3mul(h3T(-o[0], -o[1]), h3mul(X, h3mul(h3T(o[0], o[1]), E))), s = h3css(T, coarse);
+    if (el.__fwCss === s) return;
+    el.__fwCss = s;
+    el.style.setProperty("transform-origin", "0 0", "important"); el.style.setProperty("transform", s, "important");
+  }
+  function fwOff() {
+    FW.active = false;
+    $("stage")?.classList.remove("fv2w");
+    for (const el of FW.els) { if (!el) continue; el.style.removeProperty("transform"); el.style.removeProperty("transform-origin"); el.__fwCss = ""; el.__fwB = null; }
+    FW.els = []; BODY.key = ""; ADD.shown = "";
+    fv2Ev("fw_off");
+  }
+  function fwFrame(now) {
+    const dt = Math.min(80, Math.max(0, now - (FW.t || now))); FW.t = now;
+    const st = $("stage"), v = M3.els[M3.cur], tr = M3.tracks[M3.name];
+    const ok = !FW.dead && M3.on && !!st && st.classList.contains("m3d") && !st.classList.contains("tvon") && !st.classList.contains("live") && !st.classList.contains("av3d")
+      && !!m3Clip(M3.name)?.hv2 && !!tr?.m?.length && !!v && (FW.photoMode || v.readyState >= 2) && !!fwGL();   // photo base: no take frame needed (2026-12-10: Android drops the takes' data behind the dialer)
+    if (!ok) { if (FW.active) fwOff(); return; }
+    fwModel(now, dt);
+    const gl = FW.gl, g = $("gest");
+    if (!FW.active || now - FW.geoAt > 1000) {                // geometry (the card can resize): every second
+      FW.geoAt = now; FW.W = g.offsetWidth; FW.H = g.offsetHeight;
+      // v2polish: a card wider than 640 device px (phones at dpr 2-3) draws from the 2x base (base2x, loaded on demand);
+      // smaller cards keep the 640 photo
+      const dpr = window.devicePixelRatio || 1, need = Math.round(FW.W * 1.06 * dpr);
+      // (641-799: the 640 photo, magnified <= 1.25x as before; the 2x base would be shrunk > 1.6x there)
+      const useHi = need >= 800 && q.get("fwxhi") !== "0";
+      if (useHi && FW.x && FW.x.loadBase) FW.x.loadBase();
+      // the canvas itself is device-sized whenever the face pass is on (the lips / lids come from 2x textures)
+      const bw = Math.max(64, Math.min(FW.x && (FW.x.glOk || FW.x.tHi) ? 1280 : 640, need)), bh = Math.round(bw * 852 / 640);
+      if (FW.x) FW.x.hi = !!FW.x.tHi && useHi;
+      if (FW.cv.width !== bw || FW.cv.height !== bh) { FW.cv.width = bw; FW.cv.height = bh; FW.texN = -1; }
+      const els = [PUP.cvs, ...g.querySelectorAll("canvas.liplayer, canvas.eyelayer"), BODY.on ? BODY.el : null, BODY.on ? BODY.bg : null].filter(Boolean);
+      for (const el of els) if (!FW.els.includes(el)) { if (el.offsetWidth) fwBase(el); FW.els.push(el); }
+    }
+    if (!FW.active) {
+      FW.active = true; st.classList.add("fv2w"); fv2Ev("fw_on");
+      if (BODY.on) { BODY.key = "fw"; BODY.el.style.translate = BODY.bg.style.translate = "0px 0px"; }
+      g.style.removeProperty("transform"); ADD.shown = "fw";
+    }
+    const fi = m3Frame(), m = FW.photoMode ? FW_ID6 : tr.m[fi];
+    gl.viewport(0, 0, FW.cv.width, FW.cv.height);
+    if (FW.photoMode) { FW.mUp = FW_ID6; FW.bUp = [0, 0]; FW.texEl = v; FW.texN = M3.frameN; FW.texName = M3.name; }   // the photo: uploaded once
+    // a slow device (frames > 45 ms on average; headless SwiftShader at 4x CPU: the video -> texture copy is ~50 ms of CPU)
+    // takes the take's new frame at most every 85 ms: the head motion is the mesh's and stays at the full frame rate,
+    // the take only brings blinks / brows. The texture keeps the `m` / `b` of the frame it holds.
+    FW.dtE = (FW.dtE || 16) + (dt - (FW.dtE || 16)) * 0.05;
+    const fresh = FW.texEl !== v || FW.texN !== M3.frameN || FW.texName !== M3.name;
+    if (fresh && (FW.dtE < 45 || now - (FW.upAt || 0) >= 85 || FW.texName !== M3.name || FW.texEl !== v)) {
+      try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v); } catch (e) { return; }
+      FW.texEl = v; FW.texN = M3.frameN; FW.texName = M3.name; FW.upAt = now; FW.mUp = m; FW.bUp = tr.b?.[fi] || [0, 0];
+    }
+    const mu = FW.mUp || m, bu = FW.bUp || [0, 0];
+    if (FW.x) { fwxGL(); fwxHi(); }
+    const xOn = fwxOn();
+    if (FW.photoMode && FW.x) {                              // v2polish: the face pass below changes program / buffer / texture
+      gl.useProgram(FW.pr); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, FW.ib);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, FW.x.hi ? FW.x.tHi : FW.tex);
+      // the 2x base (cards >= 800 device px): trilinear (mipmaps) only while it is shrunk by > 1.25x; nearer 1:1
+      // bilinear is as sharp and much cheaper per pixel (SwiftShader 4x CPU: +20-30 ms / frame with trilinear everywhere)
+      if (FW.x.hi && FW.gl2) {
+        const mf = FW.cv.width < 1024 && q.get("fwxmip") !== "0" ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR;
+        if (FW.x.hiMin !== mf) { FW.x.hiMin = mf; gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mf); }
+      }
+    }
+    const Hi = fwColMaj(h3inv(FW.hm)), Bi = fwColMaj(h3inv(FW.bm)), Mu = fwColMaj([mu[0], mu[2], mu[4], mu[1], mu[3], mu[5], 0, 0, 1]);
+    gl.uniformMatrix3fv(FW.u.Hi, false, Hi);
+    gl.uniformMatrix3fv(FW.u.Bi, false, Bi);
+    gl.uniformMatrix3fv(FW.u.M, false, Mu);
+    gl.uniform2f(FW.u.S, bu[0], bu[1]);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.drawElements(gl.TRIANGLES, FW.nI, gl.UNSIGNED_SHORT, 0);
+    if (xOn) { fwxStep(now, dt); fwxDraw(gl, Hi, Bi, Mu, bu); }
+    const Ma = [m[0], m[2], m[4], m[1], m[3], m[5], 0, 0, 1];      // the overlays are drawn through the CURRENT frame's m
+    // the layers drawn through the take's `m` (lips, lids, brow lift): S * H * m^-1 * S^-1; body plates: S * B * S^-1
+    const k = 1.06, s = FW.W / 640, S = [k * s, 0, FW.W / 2 * (1 - k), 0, k * s, FW.H / 2 * (1 - k), 0, 0, 1], Si = h3inv(S);
+    const Xh = h3mul(S, h3mul(FW.hm, h3mul(h3inv(Ma), Si))), Xb = h3mul(S, h3mul(FW.bm, Si));
+    for (const el of FW.els) { const bp = el === BODY.el || el === BODY.bg; fwSetCss(el, bp ? Xb : Xh, bp); }
+  }
   function posePresent(now) {
     if (!PUP.on) return;
     poseStep(now);
@@ -1475,7 +2614,9 @@ requestAnimationFrame(() => setTimeout(() => {
     const rowCut = rowWant && (LIP.o <= LIP_ROW_CUT_O || now - LIP.dipAt > 90);
     if (LIP_SPRING && PUP.grid?.snap) {
       const to = rowWant && !rowCut ? Math.min(LIP.to, 0.08) : LIP.to;
-      const x0 = LIP.o - to, v0 = LIP.v || 0, wn = x0 < 0 ? LIP_W_UP : LIP_W_DN, t = Math.min(dtF, 50) / 1000, e = Math.exp(-wn * t), c = v0 + wn * x0;
+      // (r2: the live S2S voice has no look-ahead, LIP.o trailed it ~80 ms: a 1.5x stiffer jaw there, PUP.liveQ = S2S)
+      // ?face=v2: closing into a pause / rest (target <= 0) on a stiffer spring (10-90 % ~45 ms instead of ~84 ms)
+      const x0 = LIP.o - to, v0 = LIP.v || 0, wn = (x0 < 0 ? LIP_W_UP : FV2.on && to <= 0 ? 75 * LIP_JAWK : LIP_W_DN) * (PUP.liveQ ? 1.5 : 1), t = Math.min(dtF, 50) / 1000, e = Math.exp(-wn * t), c = v0 + wn * x0;
       LIP.o = to + (x0 + c * t) * e; LIP.v = (v0 - wn * c * t) * e;
       if (Math.abs(LIP.o - to) < 1e-4 && Math.abs(LIP.v) < 1e-3) { LIP.o = to; LIP.v = 0; }   // settled
     } else { LIP.o += (LIP.to - LIP.o) * ease(LIP.to > LIP.o ? 30 : 50); LIP.v = 0; }   // was 45 / 70: a ~90 ms viseme ended before the lips got there
@@ -1500,12 +2641,16 @@ requestAnimationFrame(() => setTimeout(() => {
     if (tbOn) TB.n = (TB.n || 0) + 1;
     // motion 3D: the current clip frame is the base layer (repainted on every new video frame)
     if (M3.on) m3Step();
+    if (M3.on) addStep(now);
+    if (FV2.on) fv2Step(now);
+    if (FW.on) { try { fwFrame(now); } catch (e) { FW.dead = true; try { fwOff(); } catch (e2) {} fv2Ev("fw_err", String(e).slice(0, 80), String(e.stack || "").slice(0, 300)); } }   // ?face=v2 speaking motion
     const m3On = M3.on && !tbOn;
+    const fv2Bw = FV2.on && m3On && FV2.brow > 0.01 && !fwxOn();   // (v2polish: the FW face pass lifts the brows)   // ?face=v2: the brow lift is drawn on this canvas (fv2BrowDraw)
     const m3Key = m3On ? "m3" + M3.name + ":" + (M3.frameN || 0) + ":" + Math.round((M3.els[M3.cur]?.currentTime || 0) * 48) : "";
     if (tbOn && !TB.handing && !speakingNow() && !turnBusy() && TB.quietAt && now - TB.quietAt > 250 && tbNeutral(c)) tbHandover();
     // with the moving head, speech redraws the lips at least every 50 ms whatever the video does (QA v8: a stalled take)
     const m3Tick = m3On && speakingNow() ? Math.floor(now / 50) : "";
-    const key = [tbOn ? "tb" + TB.n : m3Key + m3Tick, AV2.on ? av2Key(dtF) : "", PUP.grid ? (PUP.grid.snap ? `g${gridCell(LIP.o, LIP.w)},${LIP.a > 0}` : `g${Math.round(LIP.o * 80)},${Math.round(LIP.w * 40)},${Math.round(LIP.a * 30)}`) : "", PUP.mouth, fade.mouthPrev, q(fade.mouthA), fF ? anim.face.name + fF.i : "", fE ? anim.eyes.name + fE.i : (lid && !X.eyes_closed ? "lid" + lid : (glancing ? "gz" + PUP.gaze : "")), fB ? anim.brows.name + fB.i : "", fade.brows.name, q(fade.brows.a), q(fade.smile.a)].join("|");
+    const key = [tbOn ? "tb" + TB.n : m3Key + m3Tick, AV2.on ? av2Key(dtF) : "", PUP.grid ? (PUP.grid.snap ? `g${gridCell(LIP.o, LIP.w)},${LIP.a > 0}` : `g${Math.round(LIP.o * 80)},${Math.round(LIP.w * 40)},${Math.round(LIP.a * 30)}`) : "", PUP.mouth, fade.mouthPrev, q(fade.mouthA), fF ? anim.face.name + fF.i : "", fE ? anim.eyes.name + fE.i : (lid && !X.eyes_closed ? "lid" + lid : (glancing ? "gz" + PUP.gaze : "")), fB ? anim.brows.name + fB.i : "", fade.brows.name, q(fade.brows.a), q(fade.smile.a), fv2Bw ? "fb" + Math.round(FV2.brow * 40) + ":" + (M3.frameN || 0) + ":" + Math.round((M3.els[M3.cur]?.currentTime || 0) * 48) : ""].join("|");
     // M3 with nothing drawn on top (no lips / brows / smile patch): the clip is the <video> underneath and the canvas
     // stays empty, so a new video frame needs no repaint. Clearing an already clear canvas on every video frame still
     // re-produced and re-committed the canvas layer (phone trace 2026-12-01: ~0.4 s ProduceCanvasResource + layer
@@ -1513,7 +2658,7 @@ requestAnimationFrame(() => setTimeout(() => {
     // the lips on the moving head live on their own device-pixel canvas (lipLayerDraw), not on this one
     const lipUse = LIPL.on && m3On && !AV2.on && !!PUP.grid;
     // (no photo-space brow / smile patches on the moving takes any more, see M3_PATCHES: they never make it non-empty)
-    const m3Empty = m3On && !AV2.on && !!PUP.grid && (!gridOn || lipUse) && (!M3_PATCHES || (!fF && !fB && !(fade.brows.name && fade.brows.a > 0)));
+    const m3Empty = m3On && !AV2.on && !!PUP.grid && (!gridOn || lipUse) && (!M3_PATCHES || (!fF && !fB && !(fade.brows.name && fade.brows.a > 0))) && !fv2Bw;
     if (m3Empty && PUP.m3Clear && PUP.drawn !== "") PUP.drawn = key;
     if (key !== PUP.drawn) {
       PUP.drawn = key; PUP.m3Clear = m3Empty;
@@ -1537,6 +2682,7 @@ requestAnimationFrame(() => setTimeout(() => {
           if (fB) c.drawImage(fB.x.frames[fB.i - 1], fB.x.box[0], fB.x.box[1]);
           else if (fade.brows.name && fade.brows.a > 0) { c.globalAlpha = fade.brows.a; c.drawImage(L[fade.brows.name], 0, 0); c.globalAlpha = 1; }
         });
+        if (fv2Bw) { try { fv2BrowDraw(c); } catch (e) {} }
       }
       else {
       if (fF) c.drawImage(fF.x.frames[fF.i - 1], fF.x.box[0], fF.x.box[1]);
@@ -1625,7 +2771,7 @@ requestAnimationFrame(() => setTimeout(() => {
     if (LAM.inst || LAM.starting) return;
     LAM.starting = true; LAM.t0 = performance.now();
     try {
-      const mod = await import("/lam_stage.js?v=20261208r9");
+      const mod = await import("/lam_stage.js?v=20261208r10");
       LAM.inst = await mod.start({ stage: $("stage"),
         signals: () => ({ speaking: speakingNow(),
           jaw: Math.max(AV2.on ? Math.max(0, Math.min(1, (AV2.shownA || 0) / 0.8)) : Math.max(0, LIP.o || 0), Math.min(1, spkLevel() * 6)),
@@ -1777,14 +2923,45 @@ requestAnimationFrame(() => setTimeout(() => {
     const stale = () => { BODY.u = 0; };
     if (window.ResizeObserver && $("gest")) new ResizeObserver(stale).observe($("gest")); addEventListener("resize", stale);
   }
+  // Local speaking tracks are subpixel at card scale; amplify only talk so calibrated listening reactions stay unchanged.
+  // (?face=v2 whole-head takes: their track's `b` IS the body shift baked into the frames, x1: see bodyFollow)
+  function m3BodyGain(cat) { return cat?.startsWith("talk") ? 5 : 1; }
+  /* ?face=v2 whole-head takes (2026-12-09, owner: "pura head ka hair move krna chaiye but esme half head ho rha h or body
+     bhi"). Root cause: LivePortrait warps only its face crop and pastes it back into the photo through a soft crop mask,
+     so in every take the face and the hair beside the temples turn with the head while the crown and the long side hair
+     below the jaw stay on the photo (m3_tilt, phase correlation per region: face -6 px / 1.4 deg roll, crown 0 px, hair at
+     y 450-650 0 px) and the shoulders move sub-pixel: the head read as cut in half. face/tools/m3_headrig_gt.py re-renders
+     each take (hv2_<file>, hv2_<track>, in clips_neha_lp): the WHOLE head (crown, side hair, ears + earrings, neck) is
+     moved as one rigid piece by a similarity transform fitted to LP's own head motion; the long hair fades from the head's
+     motion to the shoulders' between the jaw and the hair tips; the shoulders follow the head a little (22 % / 15 %, 3
+     frames late) on top of LP's own breathing track; the black shirt + TOYOTA logo only translate (never warped); LP's own
+     pixels are kept inside the face only (blinks, brows, gaze), through a feathered mask that moves with the head. The
+     backdrop behind the head moves with it (a plain gradient), so nothing is revealed. Cut frames stay the photo.
+     Takes left out under v2 (QA 2026-12-09 clip audit): tilt + concern (ghosted, half-transparent eyelids; concern_b
+     stays), nod_b, nod_slow, talk_x2, thanks_a, urg_b (head jitter); never an LTX (lx_*) take. hv2_index.json lists the
+     takes that were re-rendered; a take without one is dropped (its category falls back), no index = the old takes. */
+  const FV2_SKIP = new Set(["tilt", "concern", "nod_b", "nod_slow", "talk_x2", "thanks_a", "urg_b"]);
+  const FV2_CAT_FALLBACK = { tilt: "nod", nod_slow: "nod", concern: "listen" };
+  async function fv2Clips(man) {
+    const idx = await fetch("/avatar_clips/hv2_index.json" + M3_Q + "&t=" + Date.now()).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const have = new Set(Array.isArray(idx?.clips) ? idx.clips : []);
+    for (const [k, c] of Object.entries(man.clips)) {
+      if (FV2_SKIP.has(k) || /^lx_/.test(c?.file || "") || /^lx_/.test(k)) { delete man.clips[k]; continue; }
+      if (have.size) { if (have.has(k)) c.hv2 = 1; else delete man.clips[k]; }
+    }
+    M3.hv2 = have.size > 0;
+    if (M3.hv2) man.version = (man.version || "") + "-" + (idx.version || "hv2");
+  }
   function bodyFollow(name, mediaTime) {
     if (!BODY.tr || !BODY.el || !BODY.bg) return;
+    if (window.__hhFW?.active) return;   // ?face=v2 motion: the take's body shift is undone in the mesh, the plates get FW's body transform
     // a take re-rendered with cut points (cutv) carries its own lower-body track ("b" in its track.json): it wins over
     // body_track_lp.json, which was measured on the old take of the same name
     const b = M3.tracks[name]?.b || BODY.tr[name]?.b, fps = M3.tracks[name]?.fps || M3.man?.fps || 24;
     const d = b ? b[Math.max(0, Math.min(b.length - 1, Math.round(mediaTime * fps)))] : null;
+    const gain = M3.man?.clips?.[name]?.hv2 ? 1 : m3BodyGain(M3.man?.clips?.[name]?.cat);   // hv2: `b` is the baked shift
     if (!BODY.u) { const g = $("gest"); BODY.u = g && g.offsetWidth ? 1.06 * g.offsetWidth / 640 : 0; BODY.key = ""; }
-    const x = d ? d[0] * BODY.u : 0, y = d ? d[1] * BODY.u : 0, key = x.toFixed(2) + " " + y.toFixed(2);
+    const x = d ? d[0] * BODY.u * gain : 0, y = d ? d[1] * BODY.u * gain : 0, key = x.toFixed(2) + " " + y.toFixed(2);
     if (key !== BODY.key) { BODY.key = key; BODY.el.style.translate = BODY.bg.style.translate = x.toFixed(2) + "px " + y.toFixed(2) + "px"; }
   }
   M3.cached = new Set();   // takes already in the HTTP cache (prefetched or played): m3Pick prefers them
@@ -1800,8 +2977,11 @@ requestAnimationFrame(() => setTimeout(() => {
     if (!man?.clips || !Object.keys(man.clips).length) { M3.want = false; return; }
     // rx2d takes (see M3_RX2D) only with the rx2d switch on
     if (!M3_RX2D) for (const [k, c] of Object.entries(man.clips)) if (c?.rx2d) delete man.clips[k];
+    if (FV2.on) await fv2Clips(man);   // ?face=v2: the whole-head takes (hv2_*), audited takes only
     M3.rx2d = Object.values(man.clips).some((c) => c?.rx2d);   // the rx2d behaviour (acks, smiling listen) needs the takes
     M3.man = man;
+    // ?face=v2: at most the two take elements decode; the unused stage <video>s get no buffering hint
+    if (FV2.on) for (const id of ["idle", "idle2", "rx", "rx2", "tv", "tb"]) { const e = $(id); if (e && !e.getAttribute("src")) e.preload = "none"; }
     const stage = $("stage"), cvs = $("puppet");
     // round 4 (QA 2026-12-01 freezes: 0.36 identical frames, 3.5 s longest): the clip is SHOWN by the browser's
     // compositor (a visible <video> under the puppet canvas, same box / fit / scale as the canvas: the .rx rules), so it
@@ -1890,6 +3070,9 @@ requestAnimationFrame(() => setTimeout(() => {
       const busyNet = (M3.loading || M3.els.some((e) => e.networkState === 2)) && performance.now() - M3.pfWait < 8000;
       if ((turnBusy() && !spk) || busyNet || (PUP.grid === undefined && performance.now() - t0 < 10000)) return setTimeout(() => idle(next), 500);
       if (spk && performance.now() - (M3.pfAt || 0) < 1500) return setTimeout(() => idle(next), 500);
+      // ?face=v2 (QA 2026-12-09, 4x CPU: 2-6 s face freezes in the greeting): before her first words are over only the
+      // greeting takes (rank 0) are fetched, nothing at all while she speaks; the rest waits for the greeting's end (<= 25 s)
+      if (FV2.on && !M3.greetDone && performance.now() - t0 < 25000 && (spk || key.get(q2[0]) > 0)) return setTimeout(() => idle(next), 1000);
       // rx2d takes are lazy: not before the greeting is over (first paint / greeting bandwidth unchanged); the base takes
       // queued behind them are not held up
       let qi = 0;
@@ -1948,11 +3131,12 @@ requestAnimationFrame(() => setTimeout(() => {
     } catch (err) { postMessage({ done: true }); }
   };`;
   function m3WarmCells() {
-    const G = PUP.grid, im = M3.maskImg;
+    const G = PUP.grid, im = FV2.maskImg || M3.maskImg;   // ?face=v2: the v2 set's own lip mask when it has one
     if (G === null || M3.cellsStarted) return;                 // no atlas (shape fallback) / already running
     if (!G || !im?.src) return setTimeout(m3WarmCells, 300);   // the atlas is still on its way
     M3.cellsStarted = true;
-    if (!window.createImageBitmap || !window.Worker || typeof OffscreenCanvas === "undefined" || !G.atlas?.src) return;
+    try { jawPrewarm(); } catch (e) {}
+    if (!window.createImageBitmap || !window.Worker || typeof OffscreenCanvas === "undefined" || !G.atlas?.src) { M3.cellsFailed = true; return; }
     // mouth pass 2026-12-01: the speech row (LP_ROW) first, its most used openings first, then the pucker row. The old
     // order (pucker row first, by opening) left the greeting with 8-20 of 36 cells: 97 % of its speaking frames drew a
     // substitute from the wrong row (rounded, near-shut lips while she said "aah"; capture g0 in the mouth report)
@@ -1964,13 +3148,15 @@ requestAnimationFrame(() => setTimeout(() => {
     try {
       const url = URL.createObjectURL(new Blob([M3_CELL_WORKER], { type: "text/javascript" }));
       const w = new Worker(url); M3.cellW = w;
-      const end = () => { w.terminate(); URL.revokeObjectURL(url); M3.cellW = null; };
+      const end = () => { w.terminate(); URL.revokeObjectURL(url); M3.cellW = null; if (!M3.cells.size || !G.mask3) M3.cellsFailed = true; };
       // while she speaks the batches still come, one per 400 ms (the atlas fallback they replace costs a ~0.4 s decode on
       // the page), never within 1.5 s of a tap
       let lastAsk = 0;
       const quiet = () => {
         const now = performance.now();
-        if (now - (M3.tapAt || -1e9) < 1500) return false;
+        // (r2: the first batches - the most used speech cells - are not held by a tap: a hand-off is a transfer of small
+        // bitmaps, and without any cell the greeting has no lips; m3Lips no longer falls back to the atlas meanwhile)
+        if (now - (M3.tapAt || -1e9) < 1500 && M3.cells.size >= 12) return false;
         return (!speakingNow() && !turnBusy() && !SPK.pending) || now - lastAsk > 250;
       };
       // (a hand-off is one message of transferred bitmaps; idle slots of >= 8 ms were rare beside the 60 Hz draw loop and
@@ -1986,10 +3172,10 @@ requestAnimationFrame(() => setTimeout(() => {
       };
       w.onerror = end;
       w.postMessage({ atlas: G.atlas.src, mask: im.src, jobs, bw: G.bw, bh: G.bh });
-    } catch (e) { /* atlas path */ }
+    } catch (e) { M3.cellsFailed = true; /* atlas path */ }
   }
   function m3BuildMask() {
-    const G = PUP.grid, im = M3.maskImg;
+    const G = PUP.grid, im = FV2.maskImg || M3.maskImg;
     if (!G || G.mask3 || !im?.complete || !im.naturalWidth) return;
     const cv = document.createElement("canvas"); cv.width = G.bw; cv.height = G.bh;
     const x = cv.getContext("2d"); x.drawImage(im, 0, 0, G.bw, G.bh);
@@ -2032,6 +3218,7 @@ requestAnimationFrame(() => setTimeout(() => {
   const m3Recent = (n) => performance.now() - (M3.shown[n] || -1e9) < 12000;
   function m3Pick(cat) {
     let all = Object.entries(M3.man?.clips || {}).filter(([, c]) => c.cat === cat).map(([n]) => n);
+    if (!all.length && FV2.on && FV2_CAT_FALLBACK[cat]) return m3Pick(FV2_CAT_FALLBACK[cat]);   // ?face=v2: a left-out take's category
     if (!all.length) return cat.startsWith("talk_") ? m3Pick("talk") : cat === "listen_s" ? m3Pick("listen") : null;
     // rx2d: an acknowledgement while the customer is talking is one of the small ones (nod_c / nod_d / ack_brow), not
     // the full end-of-turn nod, when one of them is in the cache
@@ -2049,7 +3236,7 @@ requestAnimationFrame(() => setTimeout(() => {
   async function m3Track(n) {
     if (M3.tracks[n]) return M3.tracks[n];
     const c = m3Clip(n);
-    const tr = await fetch("/avatar_clips/" + c.track + M3_Q + "&v=" + encodeURIComponent(M3.man.version || "")).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const tr = await fetch("/avatar_clips/" + (c.hv2 ? "hv2_" : "") + c.track + M3_Q + "&v=" + encodeURIComponent(M3.man.version || "")).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     if (tr?.m?.length) M3.tracks[n] = tr;
     return M3.tracks[n] || null;
   }
@@ -2066,7 +3253,8 @@ requestAnimationFrame(() => setTimeout(() => {
       return !ios && !safari && !!document.createElement("video").canPlayType('video/webm; codecs="vp09.00.10.08"');
     } catch (e) { return false; }
   })();
-  const m3File = (c) => (M3_ALPHA && !M3.noAlpha && c?.alpha && /^[a-z0-9_]+\.webm$/.test(c.alpha) ? c.alpha : c?.file);
+  const m3File0 = (c) => (M3_ALPHA && !M3.noAlpha && c?.alpha && /^[a-z0-9_]+\.webm$/.test(c.alpha) ? c.alpha : c?.file);
+  const m3File = (c) => { const f = m3File0(c); return f && c?.hv2 ? "hv2_" + f : f; };   // ?face=v2: the whole-head take
   function m3Load(v, n) {
     const c = m3Clip(n);
     return new Promise((res) => {
@@ -2371,7 +3559,7 @@ requestAnimationFrame(() => setTimeout(() => {
   /* the lip-grid cell on the moving head: photo coords -> frame coords (the clip's affine), canvas = photo size */
   // draw photo-space layers (expression patches) through the current take's per-frame photo->frame transform
   function m3Photo(c, draw) {
-    const tr = M3.tracks[M3.name], m = tr?.m?.[m3Frame()];
+    const tr = M3.tracks[M3.name], m = tr?.m?.[m3Frame()] && fwAff(tr.m[m3Frame()]);   // (FW photo base: identity)
     const v = M3.els[M3.cur], kx = c.canvas.width / (v?.videoWidth || c.canvas.width), ky = c.canvas.height / (v?.videoHeight || c.canvas.height);
     if (!m) return;                                           // no track for this frame: a misplaced patch is worse than none
     c.save(); c.setTransform(m[0] * kx, m[1] * ky, m[2] * kx, m[3] * ky, m[4] * kx, m[5] * ky);
@@ -2379,13 +3567,15 @@ requestAnimationFrame(() => setTimeout(() => {
   }
   // base: [scale, tx, ty] from puppet-canvas px to the target canvas (the lip layer below); none = the puppet canvas
   function m3Lips(c, draw, base) {
+    if (!base && fwxOn()) return [1, 0, 0, 1, 0, 0];          // v2polish: the FW face pass draws the lips
     const G = PUP.grid;
     if (!M3.cellW) m3BuildMask();                             // grey mask -> alpha (once); the cell worker builds it off-thread
-    const m = M3.tracks[M3.name]?.m?.[m3Frame()] || [1, 0, 0, 1, 0, 0];
+    const m = fwAff(M3.tracks[M3.name]?.m?.[m3Frame()] || [1, 0, 0, 1, 0, 0]);   // (FW photo base: identity)
     const cw = PUP.cvs.width, ch = PUP.cvs.height, v = M3.els[M3.cur], kx = cw / (v?.videoWidth || cw), ky = ch / (v?.videoHeight || ch);
     const [A, tx, ty] = base || [1, 0, 0];
     const t = [A * m[0] * kx, A * m[1] * ky, A * m[2] * kx, A * m[3] * ky, A * m[4] * kx + tx, A * m[5] * ky + ty];
     c.save(); c.setTransform(t[0], t[1], t[2], t[3], t[4], t[5]);
+    if (FV2.lips) { fv2LipDraw(c); c.restore(); return t; }   // ?face=v2: one small drawImage, no WebGL copy / readback
     // the pre-sliced, pre-masked cell when it is ready (one small drawImage), else the atlas path
     // a cell outside the pre-cut set takes the nearest pre-cut one (the full-atlas draw re-decoded 8.5 MP: ~0.4 s stall)
     // of the SAME row first (mouth pass: the old metric, open x4 + row x1, took the pucker row's cell for every "aa")
@@ -2400,6 +3590,11 @@ requestAnimationFrame(() => setTimeout(() => {
     }
     // lip layer: the cell through the jaw warp (jawDraw, WebGL mesh, still one resample atlas -> device px)
     if (cell && base && jawDraw(c, cell, t)) { c.restore(); return t; }
+    // motion pass r2 (2026-12-08, LoAF 1.4-2.2 s in puppetDraw on the greeting's first word, 6/6 runs): with the cell
+    // worker still busy and no cell in yet, the atlas path decoded + uploaded the whole 8.5 MP atlas on the main thread.
+    // Until the first cells land the take's own closed mouth stays; the atlas path is only the fallback when the worker
+    // cannot run or failed (M3.cellsFailed)
+    if (!cell && G?.snap && !M3.cellsFailed && (M3.cellW || !M3.cells.size)) { c.restore(); M3.lipWait = (M3.lipWait || 0) + 1; return t; }
     if (cell) c.drawImage(cell, G.bx, G.by); else draw();   // snap atlas: the lips are fully on (LIP.a 1) or not drawn
     c.restore();
     return t;
@@ -2466,8 +3661,10 @@ requestAnimationFrame(() => setTimeout(() => {
      lip box through the head's track, every 500 ms; null when unreadable */
   function jawVideoStats() {
     const now = performance.now();
-    if (now - JAWW.vsAt < 500) return JAWW.vs;
-    JAWW.vsAt = now;
+    // ?face=v2: a video readback (GPU -> CPU, "GPU stall due to ReadPixels", ~35 ms main thread each at 4x CPU) once per
+    // take and at most every 4 s, not every 500 ms: the take's skin / lip colour hardly changes within a take
+    if (FV2.on ? JAWW.vsName === M3.name && now - JAWW.vsAt < 4000 : now - JAWW.vsAt < 500) return JAWW.vs;
+    JAWW.vsAt = now; JAWW.vsName = M3.name; JAWW.nVs = (JAWW.nVs || 0) + 1;
     try {
       const v = M3.els[M3.cur], m = M3.tracks[M3.name]?.m?.[m3Frame()] || [1, 0, 0, 1, 0, 0], J = JAWW.geo, G = PUP.grid;
       if (!v || v.readyState < 2 || !J) return JAWW.vs;
@@ -2547,7 +3744,52 @@ requestAnimationFrame(() => setTimeout(() => {
     return out;
   }
   // what the lip layer draws (photo px corners): the cell's box, plus the lower face around it when the jaw is on
+  /* ?face=v2 lips: which v2 still (path_b_v2, packed by make_lips_v2_atlas.py) shows the lp engine's jaw now. The engine
+     gives the opening (LIP.o, the jaw spring driven by the cue / loudness: small -> medium -> A steps with loudness), the
+     row (LIP.w: round o / u, the F/V tuck) and the viseme (PUP.mouth: wide E / I, L); m / b / p = closed. */
+  function fv2LipPick() {
+    const o = LIP.o || 0, w = LIP.w || 0, f = PUP.mouth || "";
+    // 2026-12-09 owner: "bahut bada muh khol rahi hai, bahut fast" -> no yawn-wide "A", no rolled-lip "U",
+    // higher thresholds; most speech sits on rest/small, medium only on loud vowels
+    // 2026-12-09 owner: "bahut bada muh khol rahi hai, bahut fast" + "lips mein blur" -> one crisp shape at a time
+    // (no blending = no double-exposed lips); size is kept down by the choice itself: speech lives on
+    // rest / I / small / E / L, the wider medium and O only on the loudest vowels, never the yawn-wide A or rolled U
+    if (o <= -0.3) return "closed";
+    if (w > 1.2) return "FV";
+    // (2nd pass: LIP.o is normalised to its running peak, so it sits near 1 on most voiced syllables -> the wide
+    // E / medium cells showed far too often; speech now uses only the natural-size cells)
+    if (w <= -0.4) return o > 0.85 ? "O" : o > 0.12 ? "small" : "rest";
+    if (o < 0.14) return "rest";
+    if (f === "E.png" || f === "I.png") return "I";
+    if (f === "L.png" || o > 0.7) return "L";
+    return "small";
+  }
+  // calm, crisp lips: each shape holds >= 110 ms (no flicker), swapped whole at full opacity (no ghosting blur)
+  // anamlike pass (owner: lips "awkward", the cell swaps read as snaps): between two cells of nearly the same opening
+  // (rest / I / small / L, |open| apart <= 0.35) a 45 ms crossfade (~3 frames; the contours differ by 1-3 px, too short
+  // to read as a double mouth); a closure (m / b / p) and the bigger O stay a clean cut
+  const FV2_LIP_HOLD = 110, FV2_LIP_FADE = 45;
+  const fv2LipAdj = (a, b) => { const o = FV2.lips?.open || {}; return a !== "closed" && b !== "closed" && a !== "FV" && b !== "FV" && Math.abs((o[a] ?? 0) - (o[b] ?? 0)) <= 0.35; };
+  function fv2LipFadeKey() { const S = FV2.ls; if (!S || !S.fade) return ""; const p = (performance.now() - S.at) / FV2_LIP_FADE; return p < 1 ? "f" + Math.round(p * 6) : ""; }
+  function fv2LipDraw(c) {
+    const L = FV2.lips, now = performance.now(), n = fv2LipPick();
+    const S = FV2.ls || (FV2.ls = { cur: "rest", prev: "rest", at: 0, fade: false });
+    if (n !== S.cur && now - S.at >= FV2_LIP_HOLD) { S.prev = S.cur; S.cur = n; S.at = now; S.fade = fv2LipAdj(S.prev, S.cur); }
+    const [bx, by, bw, bh] = L.box;
+    const i = FV2.lipIdx[S.cur] ?? FV2.lipIdx.rest, ip = FV2.lipIdx[S.prev];
+    FV2.lipShown = S.cur;
+    if (i == null) return;
+    const sm = c.imageSmoothingQuality; c.imageSmoothingQuality = "high";
+    const a = S.fade ? Math.min(1, (now - S.at) / FV2_LIP_FADE) : 1;
+    if (a < 1 && ip != null) {
+      const ga = c.globalAlpha;
+      c.drawImage(L.img, ip * bw, 0, bw, bh, bx, by, bw, bh);
+      c.globalAlpha = ga * a; c.drawImage(L.img, i * bw, 0, bw, bh, bx, by, bw, bh); c.globalAlpha = ga;
+    } else c.drawImage(L.img, i * bw, 0, bw, bh, bx, by, bw, bh);
+    c.imageSmoothingQuality = sm;
+  }
   function jawCorners(G) {
+    if (FV2.lips) { const [bx, by, bw, bh] = FV2.lips.box; return [[bx, by], [bx + bw, by], [bx, by + bh], [bx + bw, by + bh]]; }
     let x0 = G.bx, y0 = G.by, x1 = G.bx + G.bw, y1 = G.by + G.bh;
     const J = JAWW.geo;
     if (JAWW.on && !JAWW.dead && J && JAWW.lite < 1) { x0 = Math.min(x0, G.bx + J.cx - 178); x1 = Math.max(x1, G.bx + J.cx + 178); y1 = Math.max(y1, G.by + J.chin + 104); }
@@ -2576,7 +3818,11 @@ requestAnimationFrame(() => setTimeout(() => {
       const cv = document.createElement("canvas"); cv.width = 64; cv.height = 64;
       const gl = cv.getContext("webgl", { premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false, alpha: true, depth: false, stencil: false });
       if (!gl) throw new Error("no webgl");
-      const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+      // motion pass r2: the shader's compile + link ran synchronously on the greeting's first word (LoAF 1.4-2.2 s in
+      // puppetDraw, profile: jawInit 1.1 s). With KHR_parallel_shader_compile it compiles in the background: no status
+      // query until COMPLETION_STATUS_KHR says done (jawPoll); it is also started in idle time before the first tap
+      const PAR = gl.getExtension("KHR_parallel_shader_compile");
+      const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!PAR && !gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
       const pr = gl.createProgram();
       gl.attachShader(pr, sh(gl.VERTEX_SHADER, `
         attribute vec2 a;            // cell corner, 0..1
@@ -2719,7 +3965,9 @@ requestAnimationFrame(() => setTimeout(() => {
           float a1 = smoothstep(y0 - gU - 1.2, y0 - gU + 1.2, py), a2 = smoothstep(y0 + gD - 1.2, y0 + gD + 1.2, py);
           gl_FragColor = mix(mix(cu, cin, a1), cl, a2);
         }`));
-      gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error("link");
+      gl.linkProgram(pr);
+      const finish = () => {
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error("link " + (gl.getProgramInfoLog(pr) || ""));
       gl.useProgram(pr);
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
       const loc = gl.getAttribLocation(pr, "a"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
@@ -2734,13 +3982,33 @@ requestAnimationFrame(() => setTimeout(() => {
       cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); JAWW.dead = true; });
       JAWW.cv = cv; JAWW.gl = gl;
       JAWW.up = document.createElement("canvas"); JAWW.up.width = G.bw; JAWW.up.height = G.bh;
+      };
+      if (PAR) { JAWW.linking = { gl, pr, PAR, finish }; jawPoll(); return; }
+      finish();
     } catch (e) { JAWW.dead = true; JAWW.err = String((e && e.message) || e); }
+  }
+  /* the background compile (jawInit with KHR_parallel_shader_compile): finish once the driver is done; until then the
+     plain cell is drawn (jawDraw returns false) */
+  function jawPoll() {
+    const L = JAWW.linking;
+    if (!L) return true;
+    try {
+      if (!L.gl.getProgramParameter(L.pr, L.PAR.COMPLETION_STATUS_KHR)) { if (!JAWW.pollT) JAWW.pollT = setTimeout(() => { JAWW.pollT = 0; jawPoll(); }, 60); return false; }
+      JAWW.linking = null; L.finish(); return true;
+    } catch (e) { JAWW.linking = null; JAWW.dead = true; JAWW.err = String((e && e.message) || e); return false; }
+  }
+  /* start the jaw shader in idle time once the lip grid is in, so the first spoken word never pays for it */
+  function jawPrewarm() {
+    if (FV2.lips || JAWW.gl || JAWW.linking || JAWW.dead || PUP.set !== "lp" || !(JAWW.on || JAWW.col) || q.get("jawpre") === "0") return;
+    if (!PUP.grid) { if (PUP.grid !== null) setTimeout(jawPrewarm, 400); return; }
+    const go = () => { if (!JAWW.gl && !JAWW.linking && !JAWW.dead) jawInit(); };
+    window.requestIdleCallback ? requestIdleCallback(go, { timeout: 2000 }) : setTimeout(go, 200);
   }
   // draws the cell with the jaw into the lip layer (c: 2D, device px; t: photo -> device affine). false = not drawn
   // (the caller draws the plain cell)
   function jawDraw(c, cell, t) {
-    if ((!JAWW.on && !JAWW.col) || JAWW.dead || PUP.set !== "lp") return false;
-    if (!JAWW.gl) { jawInit(); if (JAWW.dead) return false; }
+    if ((!JAWW.on && !JAWW.col) || JAWW.dead || PUP.set !== "lp" || FV2.lips) return false;
+    if (!JAWW.gl) { if (!JAWW.linking) jawInit(); if (JAWW.dead || !jawPoll() || !JAWW.gl) return false; }
     const gl = JAWW.gl, G = PUP.grid, J = JAWW.geo;
     const RC = jawCorners(G);
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -2868,7 +4136,9 @@ requestAnimationFrame(() => setTimeout(() => {
     } else gl.uniform1f(JAWW.u.cg, JAWW.col ? 0.5 : 0);   // no lip stats: skin / teeth / mouth only (0.5), off: none
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     c.setTransform(1, 0, 0, 1, 0, 0);
+    const tc0 = performance.now();
     c.drawImage(JAWW.cv, 0, 0, w, h, x0, y0, w, h);
+    JAWW.tCopy = (JAWW.tCopy || 0) + performance.now() - tc0; JAWW.nCopy = (JAWW.nCopy || 0) + 1;   // dev: the copy's cost
     return true;
   }
   /* Lip layer (mouth pass 2026-12-01, owner: "lips look blurry while they change"). The cell was drawn into the 640 x 852
@@ -2893,7 +4163,7 @@ requestAnimationFrame(() => setTimeout(() => {
     if (LIPL.cv.width !== bw || LIPL.cv.height !== bh) { LIPL.cv.width = bw; LIPL.cv.height = bh; LIPL.rect = null; }
     LIPL.key = "";
     // the puppet canvas's own CSS scale (transform: scale(1.06) about its centre), object-fit cover, object-position 50% 15%
-    const km = /^matrix\(([^,]+)/.exec(getComputedStyle(p).transform || ""), k = km ? parseFloat(km[1]) || 1 : 1;
+    const k = cssScaleOf(p);
     const cw = p.width, ch = p.height, s = Math.max(W / cw, H / ch), ox = (W - cw * s) * 0.5, oy = (H - ch * s) * 0.15;
     LIPL.geo = [dpr * k * s, dpr * (W / 2 + k * (ox - W / 2)), dpr * (H / 2 + k * (oy - H / 2))];
     LIPL.x.imageSmoothingEnabled = true; LIPL.x.imageSmoothingQuality = "high";
@@ -2901,9 +4171,10 @@ requestAnimationFrame(() => setTimeout(() => {
   }
   // on: draw the live cell on the moving head; off: clear what is there (once)
   function lipLayerDraw(on) {
+    if (on && fwxOn()) on = false;                            // v2polish: the FW face pass draws the lips
     if (!LIPL.cv && !on) return;
     if (!LIPL.geo && !lipLayerGeo()) return;
-    const key = on ? gridCell(LIP.o, LIP.w) + "|" + M3.name + "|" + m3Frame() + "|" + M3.cells.size + "|" + !!PUP.grid.mask3 + "|" + Math.round(jawPush() * 4) + "," + Math.round(JAWW.rf * 20) : "";   // jaw: 1/4 px steps, pucker fade
+    const key = on ? (FV2.lips ? fv2LipPick() + fv2LipFadeKey() : gridCell(LIP.o, LIP.w)) + "|" + M3.name + "|" + m3Frame() + "|" + M3.cells.size + "|" + !!PUP.grid.mask3 + "|" + Math.round(jawPush() * 4) + "," + Math.round(JAWW.rf * 20) : "";   // jaw: 1/4 px steps, pucker fade
     if (key === LIPL.key) return;
     LIPL.key = key;
     const x = LIPL.x, G = PUP.grid;
@@ -2955,7 +4226,7 @@ requestAnimationFrame(() => setTimeout(() => {
     // moment / the take's next own blink; simulated in tests/test_blink_policy.py)
     P.dueAt = (speaking) => {
       const m = 60000 / (speaking ? o.rate : o.idle);
-      return P.last + Math.max(o.gap * 1000, Math.min(2.4 * m, 0.85 * m * Math.exp(0.33 * P.z)));
+      return P.last + Math.max(o.gap * 1000, Math.min(2.4 * m, 5500, 0.85 * m * Math.exp(0.33 * P.z)));   // r2: <= 5.5 s (+ the <= 1.2 s wait for a moment: TEST saw 12-17 s gaps)
     };
     P.ok = (now) => now - P.last >= o.gap * 1000 && now - P.lastBaked >= o.after * 1000;
     P.due = (now, speaking) => P.ok(now) && now >= P.dueAt(speaking);
@@ -2965,7 +4236,7 @@ requestAnimationFrame(() => setTimeout(() => {
       if (baked) { kind = "baked"; P.lastBaked = now; }
       P.n++; if (kind === "emph") P.nSlow++;
       P.last = now; P.z = gauss();
-      return { kind, dbl: kind === "blink" && rnd() < o.dbl ? 300 + rnd() * 120 : 0 };
+      return { kind, dbl: kind === "blink" && rnd() < o.dbl ? 400 + rnd() * 100 : 0 };   // r2: a clear reopening between the two (300 ms merged into one long closure)
     };
     // a baked blink about to start: shown when one is (nearly: they cannot be moved) due, else held open; without the
     // open sprite it is always shown and only counted. (+150 ms: the decision is taken on the rAF before the take's
@@ -2978,7 +4249,8 @@ requestAnimationFrame(() => setTimeout(() => {
   }
   /*/BLINKPOLICY*/
   const BLINK_OPT = (() => {
-    const o = { rate: 16, idle: 12, gap: 2.5, after: 1.5, emph: 0.18, dbl: 0.05 };
+    // ?face=v2 (owner 2026-12-09 "eyes awkward"; TEST: 21 blinks/min, gaps down to 1.1 s): a blink every ~3-6 s, few slow ones
+    const o = FV2.on ? { rate: 13, idle: 12, gap: 3.0, after: 1.5, emph: 0.1, dbl: 0.1 } : { rate: 16, idle: 14, gap: 2.5, after: 1.5, emph: 0.18, dbl: 0.05 };
     const env = /*BLINK_DEFAULT*/"";   // server HUMAN_BOT_BLINK (app.py): "rate=16,idle=12,gap=2.5,emph=0.18,dbl=0.05"
     for (const kv of String(env).split(",")) { const [k, v] = kv.split("="); if (k && k.trim() in o && isFinite(parseFloat(v))) o[k.trim()] = parseFloat(v); }
     for (const k of Object.keys(o)) { const v = parseFloat(q.get("blink" + k)); if (isFinite(v)) o[k] = v; }
@@ -3023,7 +4295,8 @@ requestAnimationFrame(() => setTimeout(() => {
   }
   // closure 0..1 of one event at dt seconds after its start
   function eyesShape(kind, dt) {
-    const [c, h, o] = kind === "emph" ? [0.11, 0.15, 0.21] : [0.075, 0.03, 0.14];
+    const [c, h, o] = FV2.on ? (kind === "emph" ? [0.08, 0.06, 0.13] : [0.055, 0.02, 0.09])   // ?face=v2: ~165 ms blinks (owner: ~150 ms)
+      : kind === "emph" ? [0.095, 0.1, 0.17] : [0.075, 0.03, 0.14];   // r2: emph 0.47 -> 0.37 s (TEST: closures read 0.73-0.8 s)
     if (dt < 0 || dt > c + h + o) return 0;
     const s = (x) => x * x * (3 - 2 * x);
     return dt < c ? s(dt / c) : dt < c + h ? 1 : 1 - s((dt - c - h) / o);
@@ -3031,6 +4304,7 @@ requestAnimationFrame(() => setTimeout(() => {
   // the take's own blinks (blinks_lp.json, [t0, tpeak, t1, closure] in clip s); an entry from another render is ignored
   function eyesBaked(name) {
     const b = EYES.baked?.[name], c = m3Clip(name);
+    if (fwPhotoOn()) return null;   // the FW photo base shows none of the take's own blinks
     return b && Array.isArray(b.b) && (!b.kb || !c?.kb || b.kb === c.kb) ? b.b : null;
   }
   function eyesStart(now, want, src, at) {
@@ -3070,8 +4344,11 @@ requestAnimationFrame(() => setTimeout(() => {
       if (t0 > t) nextBaked = Math.min(nextBaked, t0 - t);
     }
     if (!c || gazeNow) return 0;   // never start a closure while the take looks aside (the sprite looks straight ahead)
+    // r4 (TEST: 6.0-7.1 s gaps past the 5.5 s cap): a hard cap; past 5.1 s without a blink one fires now, whatever the
+    // timeline / live-pause / next-baked waits say (they only pick a nicer moment inside the cap)
+    if (now - BP.last > 5100 && BP.ok(now)) { eyesStart(now, "blink", "cap", +t.toFixed(2)); return 0; }
     const a = SPK.el;
-    if (c.rtblink && a && sp && !a.paused && a.currentTime > 0) {
+    if ((c.rtblink || fwPhotoOn()) && a && sp && !a.paused && a.currentTime > 0) {
       // (voicesync: a streaming clip's timeline can be partial: it is planned on what is there and re-planned as it grows;
       // a partial plan drops its last 0.4 s, where the phrase may not have ended yet)
       const tl = TL.get(a.src);
@@ -3101,7 +4378,11 @@ requestAnimationFrame(() => setTimeout(() => {
     // free-running (a speaking take's tail, no timeline, or a take with its own blinks that has gone too long without
     // one and has none coming in the next 1.3 s)
     if (!BP.due(now, sp)) return 0;
-    if (!c.rtblink && (nextBaked < 1.3 || now < BP.dueAt(sp) + 1200)) return 0;
+    if (!c.rtblink && !fwPhotoOn() && (nextBaked < 1.3 || now < BP.dueAt(sp) + 1200)) return 0;
+    // speech-to-speech (no clip timeline): a due blink waits for a pause in her live voice (>= 80 ms quiet, mouthLive),
+    // as people blink between words rather than mid-syllable; 1.5 s overdue it fires anyway
+    const lq = PUP.liveQ;
+    if (sp && lq && now - lq.at < 1500 && !(lq.q && now - lq.at >= 80) && now < BP.dueAt(sp) + 1500) return 0;
     eyesStart(now, Math.random() < 0.25 ? "emph" : "blink", "free", +t.toFixed(2));
     return 0;
   }
@@ -3119,28 +4400,134 @@ requestAnimationFrame(() => setTimeout(() => {
     if (EYES.cv.width !== bw || EYES.cv.height !== bh) { EYES.cv.width = bw; EYES.cv.height = bh; EYES.rect = null; }
     EYES.key = "";
     // the same geometry as the video / lip layer: object-fit cover, object-position 50% 15%, the canvas's CSS scale
-    const km = /^matrix\(([^,]+)/.exec(getComputedStyle(p).transform || ""), k = km ? parseFloat(km[1]) || 1 : 1;
+    const k = cssScaleOf(p);
     const cw = p.width, ch = p.height, s = Math.max(W / cw, H / ch), ox = (W - cw * s) * 0.5, oy = (H - ch * s) * 0.15;
     EYES.geo = [dpr * k * s, dpr * (W / 2 + k * (ox - W / 2)), dpr * (H / 2 + k * (oy - H / 2))];
     EYES.x.imageSmoothingEnabled = true; EYES.x.imageSmoothingQuality = "high";
     return EYES.geo;
   }
-  function eyesDraw(f) {
+  /* gaze (motion pass r2, TEST: the iris sat within 0.1 px in every state, the thinking look-away was never seen): the
+     takes' eyes look straight ahead except in their few baked glances, so the eyes get small saccades of their own. The
+     photo's open eyes (the blink-hold sprite, same box / eye affine) are redrawn with their CONTENT shifted 0.3-2 px
+     inside a fixed soft ellipse per eye aperture (iris + sclera only: the lid lines and lashes stay the take's own), so
+     the iris moves and nothing else does. Listening / idle: a micro-saccade every 0.5-2 s around the customer's face;
+     thinking onset: a 300-800 ms look aside and a little up; speaking: eye contact, a rare tiny shift; back to the
+     camera the moment she starts to speak. Never during a blink, a held blink, a take's own glance or a baked blink. */
+  const SAC = { dx: 0, dy: 0, next: 0, until: 0, st: "", cv: null, k: "", mask: null, off: q.get("saccade") === "0" };   // ?saccade=0: off (A/B)
+  window.__hhSAC = SAC;   // dev/test handle
+  function sacMask() {
+    if (SAC.mask) return SAC.mask;
+    const [bx, by, bw, bh] = EYES.lids.box, cv = document.createElement("canvas"); cv.width = bw; cv.height = bh;
+    const g = cv.getContext("2d");
+    for (const s of ["l", "r"]) {
+      const o = pt(`eye_${s}_outer`), i = pt(`eye_${s}_inner`), tp = pt(`eye_${s}_top`), b = pt(`eye_${s}_bottom`);
+      if (!o || !i || !tp || !b) return (SAC.mask = null);
+      g.save(); g.translate((o.x + i.x) / 2 - bx, (tp.y + b.y) / 2 - by + 0.5); g.scale(Math.abs(i.x - o.x) * 0.36, Math.max(3, b.y - tp.y) * 0.58);   // r3: taller (0.4 -> 0.58): the iris meets the lids, a soft edge across it ghosted the take's own iris
+      const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0.62, "rgba(0,0,0,1)"); gr.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = gr; g.fillRect(-1, -1, 2, 2); g.restore();
+    }
+    return (SAC.mask = cv);
+  }
+  function sacPatch() {
+    // r4: SAC.dx / dy are CARD (CSS) px. The patch is drawn in photo px and the eye layer scales it by ~0.57 at card size
+    // (TEST r4: a "+-2" hop measured < 0.25 px on screen); converted here, so the amplitudes in sacStep are what is seen
+    const cpp = EYES.geo ? EYES.geo[0] / (window.devicePixelRatio || 1) : 0.57, kp = 1 / Math.max(0.2, cpp);
+    const dx = Math.round(SAC.dx * kp * 4) / 4, dy = Math.round(SAC.dy * kp * 4) / 4;
+    if (!dx && !dy) return null;
+    const k = dx + "," + dy;
+    if (SAC.k === k && SAC.cv) return SAC.cv;
+    const m = sacMask(); if (!m) return null;
+    const [, , bw, bh] = EYES.lids.box;
+    const cv = SAC.cv || (SAC.cv = document.createElement("canvas")); cv.width = bw; cv.height = bh;
+    const g = cv.getContext("2d");
+    g.globalCompositeOperation = "source-over"; g.drawImage(EYES.open, 0, 0, bw, bh, 0, 0, bw, bh);   // under it: no gap at the far edge
+    g.drawImage(EYES.open, 0, 0, bw, bh, dx, dy, bw, bh);
+    g.globalCompositeOperation = "destination-in"; g.drawImage(m, 0, 0); g.globalCompositeOperation = "source-over";
+    SAC.k = k;
+    return cv;
+  }
+  /* r4 (TEST: the thinking state is never seen, her audio starts 0-30 ms after Send): the thinking cue plays in the time that
+     already exists, no delay is added: at the end of the customer's speech or on Send a quick glance aside and a little up
+     (~0.35 s, then back to the customer) with a slight chin lift; her first word does not cut it short */
+  function thinkCue() {
+    if (!M3.on || POSE.reduce || SAC.off) return;
+    const now = performance.now(), r = Math.random;
+    if (now - (SAC.cueAt || 0) < 1500) return;
+    const k = fwPhotoOn() ? 0.4 : 1;   // ?face=v2 motion: a smaller glance
+    SAC.cueAt = now; SAC.dx = (r() < 0.5 ? -1 : 1) * (1.8 + r() * 0.4) * k; SAC.dy = -(0.35 + r() * 0.15) * k;
+    SAC.until = SAC.cueUntil = now + 330 + r() * 120; SAC.next = SAC.until;
+    try { addBump(-1.0, 520); } catch (e) {}
+  }
+  /* ?face=v2 speaking motion on (FW photo base; owner 2026-12-09 "eye movement very awkward", TEST: iris steps > 1 px
+     68 / min, 2-2.4 px looks held up to 3 s): mostly steady eye contact; a small quick saccade (0.3-0.7 card px, back after
+     0.25-0.9 s) every 2-5 s; while she speaks a short glance aside at a phrase start (fwPhrase) and back; thinking: one
+     glance aside / up (1.2-1.5 px, 0.6-1 s). Card px: see sacPatch. */
+  function sacStepFW(now, st, r) {
+    if (st !== SAC.st) {
+      const was = SAC.st; SAC.st = st;
+      if (st === "think" && was !== "think") { const side = r() < 0.5 ? -1 : 1; SAC.dx = side * (0.6 + r() * 0.2); SAC.dy = -(0.15 + r() * 0.1); SAC.until = now + 600 + r() * 400; SAC.next = SAC.until + 1500; }
+      else if (st === "speak" && now >= (SAC.cueUntil || 0)) { SAC.dx = 0; SAC.dy = 0; SAC.until = 0; SAC.next = now + 2500 + r() * 2500; }
+    }
+    if (SAC.until && now >= SAC.until) { SAC.until = 0; SAC.dx = 0; SAC.dy = 0; SAC.next = Math.max(SAC.next || 0, now + 2000 + r() * 3000); }
+    if (!SAC.until && now >= SAC.next) {
+      const a = st === "speak" ? 0.15 + r() * 0.15 : 0.2 + r() * 0.2;   // 2026-12-10: micro-saccades only (eye contact)
+      SAC.dx = (r() < 0.5 ? -1 : 1) * a; SAC.dy = (r() * 2 - 1) * 0.2;
+      SAC.until = now + 250 + r() * 650; SAC.next = SAC.until + 2000 + r() * 3000;
+    }
+  }
+  function fwGlance(side) {   // a phrase start: the eyes lead the turn aside a moment, then back to the camera
+    if (SAC.off || POSE.reduce || SAC.until) return;
+    const now = performance.now(), r = Math.random;
+    SAC.dx = side * (0.7 + r() * 0.4); SAC.dy = -(r() * 0.2); SAC.until = now + 260 + r() * 220; SAC.next = SAC.until + 2000 + r() * 2000;
+  }
+  function sacStep(now, f, gazeNow, bakedNear) {
+    const sp = speakingNow(), st = sp ? "speak" : AV.state === "thinking" ? "think" : "listen", r = Math.random;
+    if (fwPhotoOn() && !POSE.reduce) {
+      sacStepFW(now, st, r);
+      return f === 0 && EYES.openOk && !SAC.off ? sacPatch() : null;
+    }
+    if (st !== SAC.st) {
+      const was = SAC.st; SAC.st = st;
+      if (st === "think" && was !== "think" && !POSE.reduce) {   // the look aside while she recalls
+        const side = r() < 0.5 ? -1 : 1; SAC.dx = side * (2.0 + r() * 0.4); SAC.dy = -(0.3 + r() * 0.2);   // r4: card px (2-2.4 px on a ~28 px eye)
+        SAC.until = now + 300 + r() * 500; SAC.next = SAC.until;
+      } else if (st === "speak") {   // eye contact (a thinking glance already on its way finishes first: <= ~0.4 s, no snap)
+        if (now < (SAC.cueUntil || 0)) SAC.until = SAC.cueUntil; else { SAC.dx = 0; SAC.dy = 0; SAC.until = 0; }
+        SAC.next = now + 1500 + r() * 2000;
+      }
+    }
+    if (SAC.until && now >= SAC.until) { SAC.until = 0; SAC.dx = 0; SAC.dy = 0; SAC.next = now + 400 + r() * 900; }
+    if (!SAC.until && now >= SAC.next && !POSE.reduce) {
+      // speaking (r3): mostly eye contact; now and then a short glance aside (people look away a moment while they phrase)
+      if (st === "speak") { if (r() < 0.35) { SAC.dx = (r() < 0.5 ? -1 : 1) * (1.1 + r() * 0.5); SAC.dy = -0.15; SAC.until = now + 450 + r() * 350; } else { SAC.dx = 0; SAC.dy = 0; } SAC.next = now + 2000 + r() * 2500; }
+      else {   // listening / idle / thinking (after the look aside): fixation hops around the customer's face, mostly near centre
+        const back = Math.abs(SAC.dx) > 0.5 || r() < 0.3;
+        // r4 (card px): fixations hop between the customer's eyes / mouth, 1-1.6 px, held 0.6-2 s; typing: toward the chat box
+        SAC.dx = back ? (r() * 2 - 1) * 0.3 : (r() < 0.5 ? -1 : 1) * (1.0 + r() * 0.6); SAC.dy = back ? 0 : (r() * 2 - 1) * 0.3;
+        if (now - (SAC.typeAt || 0) < 2500 && r() < 0.6) { SAC.dx = (r() * 2 - 1) * 0.5; SAC.dy = 0.5 + r() * 0.2; }
+        SAC.next = now + 600 + r() * 1400;
+      }
+    }
+    // never over a closure, a held blink, a take's own glance or a baked blink about to show
+    return f === 0 && !gazeNow && !bakedNear && EYES.openOk && !SAC.off ? sacPatch() : null;
+  }
+  function eyesDraw(f, sac) {
     const L = EYES.lids, x = EYES.x;
-    const fi = M3.tracks[M3.name]?.e ? m3Frame() : -1, e = fi >= 0 ? M3.tracks[M3.name].e[fi] : null;
+    const fi = M3.tracks[M3.name]?.e ? m3Frame() : -1, e = fwPhotoOn() ? FW_ID6 : fi >= 0 ? M3.tracks[M3.name].e[fi] : null;   // (FW photo base: the photo's own eyes)
     const lv = e && f > 0.06 ? Math.max(1, Math.min(L.levels, Math.round(f * L.levels))) : 0;
     const open = !!e && f < 0 && !!EYES.openOk;   // a baked blink held open: the photo's own open eyes over it
-    const key = lv ? lv + "|" + M3.name + "|" + fi : open ? "o|" + M3.name + "|" + fi : "";
+    if (!e || lv || open) sac = null;
+    const key = lv ? lv + "|" + M3.name + "|" + fi : open ? "o|" + M3.name + "|" + fi : sac ? "s" + SAC.k + "|" + M3.name + "|" + fi : "";
     if (key === EYES.key) return;
     EYES.key = key;
     if (EYES.rect) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(...EYES.rect); EYES.rect = null; }
-    if (!lv && !open) return;
+    if (!lv && !open && !sac) return;
     const [A, tx, ty] = EYES.geo, v = M3.els[M3.cur], cw = PUP.cvs?.width || 640, ch = PUP.cvs?.height || 852;
     const kx = cw / (v?.videoWidth || cw), ky = ch / (v?.videoHeight || ch);
     const t = [A * e[0] * kx, A * e[1] * ky, A * e[2] * kx, A * e[3] * ky, A * e[4] * kx + tx, A * e[5] * ky + ty];
     const [bx, by, bw, bh] = L.box;
     x.setTransform(...t);
-    if (lv) x.drawImage(EYES.img, 0, (lv - 1) * bh, bw, bh, bx, by, bw, bh); else x.drawImage(EYES.open, 0, 0, bw, bh, bx, by, bw, bh);
+    if (lv) x.drawImage(EYES.img, 0, (lv - 1) * bh, bw, bh, bx, by, bw, bh); else if (open) x.drawImage(EYES.open, 0, 0, bw, bh, bx, by, bw, bh); else x.drawImage(sac, bx, by);
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     for (const [px, py] of [[bx, by], [bx + bw, by], [bx, by + bh], [bx + bw, by + bh]]) {
       const X = t[0] * px + t[2] * py + t[4], Y = t[1] * px + t[3] * py + t[5];
@@ -3159,12 +4546,15 @@ requestAnimationFrame(() => setTimeout(() => {
       if (!EYES.geo && !eyesGeo()) return;
       const c = m3Clip(M3.name), t = M3.frameT || M3.els[M3.cur]?.currentTime || 0;
       // never start a closure (or hold a baked blink open) while the take looks aside: the sprites look straight ahead
-      const gazeNow = (c?.gaze || []).some(([a, b]) => t >= a - 0.1 && t <= b + 0.1);
+      const gazeNow = !fwPhotoOn() && (c?.gaze || []).some(([a, b]) => t >= a - 0.1 && t <= b + 0.1);
       let f = eyesClosure(now, gazeNow);
       if (f > 0 && !EYES.closing && gazeNow) f = 0;
       EYES.closing = f > 0;
       EYES.cf = Math.round(f * 100) / 100;   // (audit probe: the closure drawn, -1 = a baked blink held open)
-      eyesDraw(f);
+      const bb = eyesBaked(M3.name), bakedNear = !!bb && bb.some((x) => t >= x[0] - 0.35 && t <= x[2] + 0.15);
+      // v2polish: the FW face pass draws the lids (closure f, two rows crossfaded) and the saccade inside the head warp
+      if (fwxOn()) { sacStep(now, f, gazeNow, bakedNear); FW.x.lidF = f > 0 ? f : 0; FW.x.sacOn = f === 0 && !SAC.off; eyesDraw(0); return; }
+      eyesDraw(f, sacStep(now, f, gazeNow, bakedNear));
     } catch (e) { /* the take keeps playing without runtime lids */ }
   }
   if (M3.want && EYES.on) {
@@ -3490,7 +4880,7 @@ requestAnimationFrame(() => setTimeout(() => {
     const f = PUP.on ? tvPick(text, audio) : null;
     if (!f) return;
     const v = (TV.el ||= $("tv")); if (!v) return;
-    TV.text = text; TV.file = f; v.muted = true; v.loop = false; v.playbackRate = 1;
+    TV.text = text; TV.file = f; v.muted = true; v.loop = false; v.playbackRate = audio.playbackRate || 1;
     if (!v.src.endsWith("/avatar_talk/" + f)) v.src = "/avatar_talk/" + f; else try { v.currentTime = 0; } catch (e) {}
     let shown = false;
     const tick = () => {
@@ -3502,7 +4892,7 @@ requestAnimationFrame(() => setTimeout(() => {
         if (target < (v.duration || 1e9)) {
           const d = v.currentTime - target;
           if (Math.abs(d) > 0.15) { try { v.currentTime = target; } catch (e) {} }
-          else v.playbackRate = Math.max(0.92, Math.min(1.08, 1 - d * 1.5));
+          else v.playbackRate = (audio.playbackRate || 1) * Math.max(0.92, Math.min(1.08, 1 - d * 1.5));
           if (v.paused) v.play().catch(() => {});
         }
         if (!shown) {
@@ -3971,15 +5361,16 @@ requestAnimationFrame(() => setTimeout(() => {
     return true;
   }
   window.__hhTL = TL;   // dev/test handle
-  function setMouthFromAudio(amp, width) {
+  function setMouthFromAudio(amp, width, lvIn) {
     const tNow = performance.now(), dt = Math.min(50, Math.max(1, tNow - (PUP.envT || tNow - 16))); PUP.envT = tNow;
-    const lv = spkLevel();
+    const lv = lvIn != null ? lvIn : spkLevel();   // lvIn: speech-to-speech, her realtime voice's rms (mouthLive)
     PUP.pk = Math.max(lv, (PUP.pk || 0) * Math.exp(-dt / 350));
     const rel = PUP.pk > 0.01 ? lv / PUP.pk : 0;
     // a convex curve: the level sits near its peak most of a syllable (median rel ~0.85 on sample.wav), so a sqrt kept the
     // jaw at ~90 % throughout; ^1.5 opens fully only on the loudest part and gives the in-between syllables less
     const open = amp < 0.04 ? 0 : rel < 0.3 ? 0.06 : Math.min(1, 0.15 + 0.85 * ((rel - 0.3) / 0.7) ** 1.5);
-    PUP.open += (open - PUP.open) * (open > PUP.open ? 0.6 : 0.35);   // open fast, close a little slower
+    PUP.open += (open - PUP.open) * (lvIn != null ? (open > PUP.open ? 0.9 : 0.55) : (open > PUP.open ? 0.6 : 0.35));   // open fast, close a little slower (live S2S: no look-ahead, so almost no smoothing; the jaw spring smooths)
+    if (FV2.on && open === 0) PUP.open = 0;   // ?face=v2: the voice stopped = the lips shut now (the spring does the motion)
     PUP.width += (width - PUP.width) * 0.3;
     const want = PUP.open < 0.04 ? "X.png" : shapeFor(PUP.open, PUP.width);
     const now = performance.now();
@@ -4017,7 +5408,9 @@ requestAnimationFrame(() => setTimeout(() => {
   };
   // lp jaw scale: the atlas's own range (A peaks at the 0.88-1.0 cells: open mouth, both teeth rows). ?lipo= tunes it
   // (0.6 = the 2026-11-30 look). Was 0.92 x 0.65 (max ~0.6, median ~0.3: read "mouth hardly opens").
-  const LP_JAW = lipK("lipo", 1.3);   // 1.3: A reaches the open cells (both teeth rows), E/I show the upper teeth (QA sheet 2026-12-01)
+  // r3 (TEST: loud mouth 2.0-2.2 % dark vs 1.0 % at rest, owner: "bolte time mouth jaise human"): 1.3 -> 1.45, the mid
+  // syllables open ~11 % more; the loud vowels were already at the grid's full-open cell (LIP_MAX)
+  const LP_JAW = lipK("lipo", 1.45);   // (was 1.3: A reaches the open cells (both teeth rows), E/I show the upper teeth (QA sheet 2026-12-01)
   function lipTarget(file, amp, inSpeech, cueAmp, envK) {
     const p = PUP.shapeOW?.[file];
     const lpS = PUP.set === "lp", tNow = performance.now();
@@ -4053,6 +5446,7 @@ requestAnimationFrame(() => setTimeout(() => {
   const nearestIdx = (arr, v) => { let b = 0; for (let i = 1; i < arr.length; i++) if (Math.abs(arr[i] - v) < Math.abs(arr[b] - v)) b = i; return b; };
   const gridCell = (o, w) => [nearestIdx(PUP.grid.opens, o), nearestIdx(PUP.grid.widths, w)];
   function drawGrid(c, o, w, alpha) {
+    if (FV2.lips) { c.globalAlpha = alpha; fv2LipDraw(c); c.globalAlpha = 1; return; }   // ?face=v2 lips (no lp atlas)
     const G = PUP.grid;
     if (G.snap) {
       // dense atlas (<= 2 px of jaw between neighbouring cells): draw the NEAREST cell, never a mix of two. The
@@ -4110,7 +5504,7 @@ requestAnimationFrame(() => setTimeout(() => {
   }
   // the lip width is reset too (round 2, 2026-11-25): it kept the last clip's "oo" (-0.95), so the next clip's first
   // frames and the close-down after a clip showed a pout at an almost closed jaw
-  function mouthRest() { PUP.open = 0; PUP.width = 0; PUP.mouth = "X.png"; PUP.mouthAt = 0; clearInterval(PUP.fake); PUP.fake = 0; LIP.ta = 0; LIP.to = 0; LIP.tw = 0; if (AV2.on) av2Show(null, true); }
+  function mouthRest() { PUP.open = 0; PUP.width = 0; PUP.mouth = "X.png"; PUP.mouthAt = 0; clearInterval(PUP.fake); PUP.fake = 0; PUP.liveQ = null; LIP.ta = 0; LIP.to = 0; LIP.tw = 0; if (AV2.on) av2Show(null, true); }
   /* ---------------- avatar v2: viseme reference pack + crossfading runtime ----------------
      On with ?avatar=v2 (or server env HUMAN_BOT_AVATAR_V2=1; ?avatar=v1 opts out). Without the pack (or on an older
      server) everything below stays off and the v1 lips above run unchanged.
@@ -4434,6 +5828,29 @@ requestAnimationFrame(() => setTimeout(() => {
     const seq = ["A.png", "E.png", "X.png", "O.png", "I.png", "closed.png", "A.png", "U.png", "L.png", "E.png"];
     let i = 0; PUP.fake = setInterval(() => { const f = seq[i++ % seq.length]; if (AV2.on) { av2Show(av2Frame(AV2_FROM_FILE[f] || "sil", 0.7)); return; } PUP.mouth = f; lipTarget(PUP.mouth, 0.6, true); }, 110);
   }
+  /* speech-to-speech (s2s.js, no Anam face), 2026-12-08 motion pass: her realtime voice has no clip, cues or timeline, and
+     the fixed 110 ms syllable loop (mouthFake) moved the lips at the same rate through words, pauses and breaths. Now the
+     WebRTC track's own loudness (rms, s2s.js 20 ms meter) and brightness (-1 round .. +1 wide) drive the same continuous
+     lips as a non-Edge clip (setMouthFromAudio): syllables open the jaw by their loudness, pauses shut the lips, and
+     the voice level feeds the head pose (POSE.amp) and the blink timing (PUP.liveQ: blinks prefer her pauses). */
+  function mouthLive(rms, width) {
+    if (!PUP.on) return;
+    if (PUP.fake) { clearInterval(PUP.fake); PUP.fake = 0; }
+    rms = rms > 0 ? rms : 0;
+    const amp = Math.min(1, rms * 4);                     // rms 0.01 = the 0.04 voice gate of the clip path
+    const now = performance.now();
+    PUP.liveQ = amp < 0.04 ? (PUP.liveQ && PUP.liveQ.q ? PUP.liveQ : { q: true, at: now }) : { q: false, at: now };
+    POSE.amp = amp;
+    if (FV2.on) fv2Live(rms, Math.max(-1, Math.min(1, width || 0)));   // ?face=v2: transcript + spectrum visemes (own jaw scale)
+    else {
+    setMouthFromAudio(amp, Math.max(-1, Math.min(1, width || 0)), rms);
+    // a live stream's level sits near its running peak more of the time than a clip's: x0.7 keeps the typical jaw at the
+    // chained card's (mean ~0.5 voiced, sim 2026-12-08: 0.75 unscaled read as over-mouthing)
+    // (r2: x0.7 -> 0.85, TEST: loud mouth 2.2 % dark vs 1.0 % at rest read as a small opening)
+    if (LIP.to > 0) LIP.to = Math.max(0.05, LIP.to * 0.85);
+    }
+    if (AV2.on) av2Show(PUP.open < 0.04 ? null : av2Frame(AV2_FROM_FILE[PUP.mouth] || "sil", Math.min(1, 0.4 + PUP.open * 0.6)));
+  }
   /* which "takes" the learned stylesheet defines (.gest.g-nod.v2 ...), read once from its rules */
   const LEARNED_TAKES = new Set();
   (function scanLearned() {
@@ -4448,6 +5865,8 @@ requestAnimationFrame(() => setTimeout(() => {
   function gesturePuppet(state, gesture, emotion, text) {
     setReaction(state, emotion, text);   // face (eyes / brows / smile) changes at once
     gestApply(state, gesture);           // head / body move (may wait for a one-shot reaction to finish)
+    try { addGesture(state, gesture, emotion, text); } catch (e) {}   // the moving takes: the tag as a small additive nod / tilt
+    if (FV2.on) { try { fv2Sentence(state, gesture, emotion, text); } catch (e) {} }   // ?face=v2: brows for questions / emphasis
   }
   /* #gest class bookkeeping. Every class change gets a sequence number, and an animationend handler acts only for
      the animation it was registered for: the old { once: true } listeners stayed attached when a class was replaced
@@ -4621,6 +6040,7 @@ requestAnimationFrame(() => setTimeout(() => {
   const turnBusy = () => state.busy;   // setReaction's own `state` parameter shadows the card state
   // dev/test handles for the face audit (tran_moment QA contact sheets): fire a reaction / a customer situation
   window.__hhSpeak = (chunks) => speak(chunks);   // dev/test: say fixed lines (bench/lam_talk.mjs lip-sync check)
+  window.__hhMouthLive = (rms, w) => mouthLive(rms, w); window.__hhMouthRest = () => mouthRest(); window.__hhFake = (on) => mouthFake(on);   // dev/test: the S2S lip path (bench/motion2d)
   window.__hhReact = (st, gesture, opts) => react(st, gesture || null, opts || {}); window.__hhMood = (e) => setTurnMood(e);
   window.__hhAV = AV; window.__hhPUP = PUP; window.__hhSPK = SPK; window.__hhLIP = LIP; window.__hhMIC = () => MIC.dbg; window.__hhBarge = () => MIC.bdbg || null;// dev/test handles: inspect state/clip/mouth from the console
   // trainer page (/clips) fires reactions into the card and listens for the resulting state
@@ -4806,7 +6226,7 @@ requestAnimationFrame(() => setTimeout(() => {
       if (navigator.userActivation && !navigator.userActivation.hasBeenActive) $("live").muted = true;
       avatar = new AnamAvatar("live", tok);
       LIVE.anam = avatar; LIVE.id = "anam"; LIVE.provider = "anam"; LIVE.trinity2 = true;
-      avatar.on("closed", (why) => { console.warn("Anam session closed:", why); if (LIVE.anam === avatar) { LIVE.anamFailed = String(why).slice(0, 160); anamBadge("Anam ended: " + String(why).replace(/^CONNECTION_CLOSED_CODE_/, "").slice(0, 60)); liveTeardown(); } });
+      avatar.on("closed", (why) => { console.warn("Anam session closed:", why); if (LIVE.anam === avatar) { LIVE.anamFailed = String(why).slice(0, 160); anamBadge("Anam ended: " + String(why).replace(/^CONNECTION_CLOSED_CODE_/, "").slice(0, 60)); liveTeardown().then(() => { if (LIVE.backAt && Date.now() - LIVE.backAt < 90000) anamResume(); }); } });
       avatar.on("warning", (m) => console.warn("Anam warning:", m));
       avatar.on("phase", (p) => anamPhase(p));
       $("stage").classList.add("anamwait");                  // the <video> renders (invisibly) so its first frame can arrive
@@ -5084,6 +6504,16 @@ requestAnimationFrame(() => setTimeout(() => {
     });
   }
   /** stream unusable (credits, network): drop it and bring the 2D puppet back so speech keeps lips + motion */
+  /* Anam again after the page was away (see visibilitychange): runs on return, and from the "closed" event when the
+     stream dies just after the customer came back (within 90 s) */
+  function anamResume() {
+    setTimeout(() => {
+      if (!ANAM || LIVE.on || LIVE.anam || state.closed || !state.active || document.hidden) return;
+      if (/auth|401|403|quota|minutes|limit/i.test(LIVE.anamFailed || "")) return;
+      if ((LIVE.reAnam = (LIVE.reAnam || 0) + 1) > 3) return;
+      liveInit().catch(() => false);
+    }, 1500);
+  }
   async function liveTeardown() {
     if (!LIVE.id) return;
     const { id, session } = LIVE;
@@ -5239,6 +6669,9 @@ requestAnimationFrame(() => setTimeout(() => {
           SPK.cues = { text, cues: j.cues, map: j.map, i: 0, v2, j: 0 };
         }).catch(() => {});
       a.src = ttsUrl(text, emo, voice);              // (a src swap queues "emptied" for the old clip; nothing here listens to it)
+      // 2026-12-10 owner "starting mein bahut fast bolti hai": a bit slower, same pitch (a src load resets playbackRate
+      // to defaultPlaybackRate, so both are set); the lip video below follows the audio's rate
+      try { a.preservesPitch = true; a.defaultPlaybackRate = CLIP_RATE; a.playbackRate = CLIP_RATE; } catch (e) {}
       if (PUP.on) tlLoad(a.src, text);               // lip timeline + viseme cues from the same clip, ready before / just after it starts
       a.addEventListener("ended", onEnded); a.addEventListener("error", onError); a.addEventListener("pause", onPause);
       // a clip whose audio never starts (stalled network / speech API) cannot hold the turn: give up after CLIP_START_MS
@@ -5287,6 +6720,7 @@ requestAnimationFrame(() => setTimeout(() => {
   }
   const BC_WAIT_MS = 900;   // a trimmed backchannel is 0.6-1.0 s; never hold the answer longer than this
   const BC_HOLD_MS = 350;        // backchannel only when the answer's first sentence has not arrived by then
+  const CLIP_RATE = Math.max(0.75, Math.min(1, +(new URLSearchParams(location.search).get("rate") || 0.9) || 0.9));   // ?rate=1 = old speed
   const CLIP_START_MS = 16000;   // server: same-voice retries for up to 12 s (TTS_LOCKED_BUDGET_S), then 503
   // the server's graceful line (app.py SLOW_LINES), cached in the conversation's voice: said once when a sentence's
   // audio could not be made, instead of the browser's voice (which made Neha sound like two people)
@@ -5425,6 +6859,14 @@ requestAnimationFrame(() => setTimeout(() => {
     }
     if (MIC.cap) { if (MIC.cap.length * x.length > sr * 25) MIC.cap = null; else MIC.cap.push(new Float32Array(x)); }   // a turn is cut at 20 s
     if (RT.on) rtFeed(x);                                         // streaming STT: this turn's audio as it comes
+    // S2S owns the turn-taking (listenVad does not run), so the "recording" look of the mic (body.hearing + --lvl)
+    // follows the voice here, against a slow noise floor; a higher gate while she speaks (echo) (2026-12-09 mic UI)
+    if (S2SX.on && x.length) {
+      let e2 = 0; for (let k = 0; k < x.length; k++) e2 += x[k] * x[k];
+      const rms = Math.sqrt(e2 / x.length);
+      MIC.nf = MIC.nf == null ? rms : (rms < MIC.nf ? MIC.nf * 0.9 + rms * 0.1 : MIC.nf * 0.998 + rms * 0.002);
+      earLevel(rms, Math.max(document.body.classList.contains("speaking") ? 0.05 : 0.014, MIC.nf * 3));
+    }
   }
   function micTap(src) {
     try {
@@ -6070,21 +7512,75 @@ requestAnimationFrame(() => setTimeout(() => {
 
   /* ---- buttons under Neha's line (SSE "actions"): the brochure on the dealer's WhatsApp (wa.me click-to-chat with the
      message pre-filled; api.whatsapp.com/send on a desktop) and the brochure PDF on galaxytoyota.in. https links only. */
+  /* initiate_phone_call (owner 2026-12-10): "Moti Nagar call lagao" -> the server's reply carries a "dial" action with
+     that location's registered number (dealers.json); the phone's dialer opens on it at once. In the website launcher
+     the host page opens it (hhbot:dial: the card is an iframe), else this page does. Once per number per 20 s (the S2S
+     tool and the turn's actions may both ask). The Call button stays under the line in case the browser blocks it. */
+  const DIAL = { tel: "", at: 0 };
+  function initiatePhoneCall(tel) {
+    tel = String(tel || "").replace(/\s+/g, "");
+    if (!/^tel:/.test(tel)) tel = "tel:" + tel;
+    if (!/^tel:\+91[6-9]\d{9}$/.test(tel)) return false;
+    const now = Date.now();
+    if (DIAL.tel === tel && now - DIAL.at < 20000) return false;
+    DIAL.tel = tel; DIAL.at = now;
+    if (window.parent !== window && HOST_ORIGIN) postToHost({ type: "hhbot:dial", tel });
+    else { const a = document.createElement("a"); a.href = tel; a.style.display = "none"; document.body.append(a); try { a.click(); } catch (e) {} a.remove(); }
+    return true;
+  }
+  window.initiate_phone_call = initiatePhoneCall;
+  const dialFrom = (items) => { for (const it of (Array.isArray(items) ? items : [])) if (it && it.kind === "dial" && it.auto) { initiatePhoneCall(it.href); break; } };
   function showActions(items) {
     if (!Array.isArray(items) || !items.length) return;
+    dialFrom(items);
     const touch = window.matchMedia && matchMedia("(pointer: coarse)").matches;
     const links = [];
     for (const it of items) {
       const href = (!touch && it.alt) ? it.alt : it.href;
-      if (typeof href !== "string" || !/^https:\/\//.test(href)) continue;
+      const tel = typeof href === "string" && /^tel:\+91[6-9]\d{9}$/.test(href);   // "📞 Call Okhla": that location's own number
+      if (typeof href !== "string" || (!tel && !/^https:\/\//.test(href))) continue;
       const a = document.createElement("a");
-      a.href = href; a.target = "_blank"; a.rel = "noopener"; a.textContent = String(it.label || "Open");
-      a.className = "act " + (it.kind === "whatsapp" ? "whatsapp" : it.kind === "pdf" ? "pdf" : "page");
+      a.href = href; if (!tel) { a.target = "_blank"; a.rel = "noopener"; } a.textContent = String(it.label || "Open");
+      // "Call Now" tapped: inside the site's bubble iframe the host page opens the dialer (a tel: link in an iframe
+      // is unreliable on some phones); a tap always dials, even right after the automatic dial
+      if (tel) a.addEventListener("click", (e) => { if (window.parent !== window && HOST_ORIGIN) { e.preventDefault(); DIAL.tel = ""; initiatePhoneCall(href); } });
+      a.className = "act " + (it.kind === "whatsapp" ? "whatsapp" : it.kind === "pdf" ? "pdf" : (it.kind === "call" || it.kind === "dial") ? "call" : "page");
       links.push(a);
     }
     if (!links.length) return;
+    if (links.some((a) => a.className === "act call") && openContact(links)) return;   // a location's contact: the popup
     const m = add("", "bot acts"); m.append(...links);
   }
+
+  /* contact popup: a glass sheet with that location's Call Now (opens the phone dialer), WhatsApp and Map, the same look
+     as the request form. The mic keeps listening; it closes on ✕, on the customer's next turn, or after 90 s. */
+  const CP = { timer: 0 };
+  function openContact(links) {
+    if (!$("lf").hidden) return false;                       // the request form is open: keep the buttons inline
+    const call = links.find((a) => a.className === "act call");
+    const lbl = call.textContent.replace(/^📞\s*/u, "").replace(/^Call(?:\s+Now)?:?\s*/i, "").replace(/\s*\(.*\)\s*$/, "");
+    const ph = call.getAttribute("href").slice(-10);
+    $("cp-title").textContent = "📍 " + (lbl || "Galaxy Toyota");
+    $("cp-num").textContent = "Galaxy Toyota · +91 " + ph.slice(0, 5) + " " + ph.slice(5);
+    const box = $("cp-btns"); box.replaceChildren();
+    for (const a of links) {
+      const k = a.className.replace(/^act\s*/, "");
+      a.className = k;
+      if (k === "call") a.textContent = "📞 Call Now"; else if (k === "whatsapp") a.textContent = "WhatsApp";
+      box.append(a);
+    }
+    document.body.classList.add("cp-open");
+    $("cp").hidden = false;
+    clearTimeout(CP.timer); CP.timer = setTimeout(closeContact, 90000);
+    return true;
+  }
+  function closeContact() {
+    if ($("cp").hidden) return;
+    clearTimeout(CP.timer);
+    $("cp").hidden = true;
+    document.body.classList.remove("cp-open");
+  }
+  $("cp-x").addEventListener("click", closeContact);
 
   /* ---- the website's own "Book a Service" form (crm/site_form.py): once the customer confirmed the details
      (spoken "haan" or Submit in the small form), the launcher on the host page opens that form, fills it and
@@ -6227,9 +7723,16 @@ requestAnimationFrame(() => setTimeout(() => {
     if (LAM.inst && LAM.inst.setReaction && /(^|\s)(haan|haanji|han|ha|ji|yes|yeah|ok|okay|theek|thik|sure|bilkul)([\s.,!?]|$)/i.test(text)) LAM.inst.setReaction("nod", 1, 400);   // a yes: she nods
     if (!state.sid || state.busy || !text) return;
     state.busy = true; stopMic();
+    add(text, "user");
+    hearUser(text);
+    typing(true); setStatus("thinking", true);
+    return sendTurn(text);
+  }
+  /* the face takes in what the customer said (chained send(), and s2s.js on each finished transcript, 2026-12-08: the
+     speech-to-speech card had no hearing reaction and spoke every reply on the greeting take, M3.userText stayed "") */
+  function hearUser(text) {
     if (PUP.on) PUP.turnMood = null;   // the customer's situation is re-read for every turn (SSE "mood")
     RX.moodShown = null; RX.lastEmo = null;   // reaction clips: a new turn may play its concerned / empathetic clip again
-    add(text, "user");
     M3.turnConcern = false; M3.turnSerious = false; M3.smileAt = 0;   // rx2d: no smiling listen take into a new turn
     // motion 3D: bad news in the customer's own words -> the concerned face at once (the server's mood event may say
     // nothing; QA 2026-11-30: the accident turn came back emotion=neutral)
@@ -6243,8 +7746,10 @@ requestAnimationFrame(() => setTimeout(() => {
     if (PUP.on && (PUP.turnTone === "empathetic" || PUP.turnTone === "concerned")) setTurnMood(PUP.turnTone);
     else if (PUP.turnTone === "clarify" && M3.on) m3React("tilt");
     if (M3.on) m3PrefetchFor(text);
-    typing(true); setStatus("thinking", true);
-
+    // r4: a soft acknowledgement nod as the message lands, then the quick thinking glance (no delay before her audio)
+    if (M3.on && !POSE.reduce) { try { addBump(1.6, 480); setTimeout(() => { if (!speakingNow()) thinkCue(); }, 260); } catch (e) {} }
+  }
+  async function sendTurn(text) {
     const pending = []; let playing = null; const turnAt = Date.now();
     const turn = { heard: [], cut: null, pending };        // what she actually got to say (for state.barge)
     // the reply before this one was cut by the customer: tell the server what they heard of it
@@ -6294,7 +7799,7 @@ requestAnimationFrame(() => setTimeout(() => {
           const d = JSON.parse(raw);
           if (ev === "form") openForm(d);              // insurance claim / booking: the request form slides up
           if (ev === "navigate") showPage(d);           // "insurance page dikhao": the host page changes, the call goes on
-          if (ev === "actions") acts = d.items;         // shown under the answer once it is complete ("final")
+          if (ev === "actions") { acts = d.items; dialFrom(acts); }   // shown under the answer once it is complete ("final"); a dial at once
           if (ev === "site_form") siteFill(d);          // confirmed request: the launcher fills + submits the website's own form
           if (ev === "site_form_open") postToHost({ type: "hhbot:siteform_open", data: d });   // "book karna hai": open the website's booking form, pre-filled
           if (ev === "mood" && PUP.on) setTurnMood(d.emotion);   // accident -> concerned, angry customer -> empathetic face
@@ -6483,12 +7988,21 @@ requestAnimationFrame(() => setTimeout(() => {
      uses the card's own face, captions and mic through these hooks. Any failure: the chained pipeline, silently. */
   function s2sBoot() {
     const p = S2SX.p = import("/s2s.js")
-      .then((m) => m.start({ state, LIVE, MIC, PUP, $, q, add, setStatus, showPage, lam: !!LAM.want, react, wave, mouthFake, typing, micStream, ensureActx, anamUnmute,
+      .then((m) => m.start({ state, LIVE, MIC, PUP, $, q, add, setStatus, showPage, showActions, dial: initiatePhoneCall, sayFixed: s2sSayFixed, lam: !!LAM.want, react, wave, mouthFake, mouthLive, heard: hearUser, typing, micStream, ensureActx, anamUnmute, fv2: FV2.on ? FV2API : null,
         lost: () => { if (S2SX.api) { S2SX.api = null; S2SX.on = false; s2sFallback(); } } }))
       .then((api) => { if (S2SX.p !== p || !state.active) { if (api) api.stop(); return false; } S2SX.api = api || null; S2SX.on = !!api; return !!api; })
       .catch((e) => { console.warn("[s2s] off, chained card:", String((e && e.message) || e).slice(0, 160)); return false; })
       .then((ok) => { if (S2SX.p === p) S2SX.p = null; if (!ok) s2sFallback(); return ok; });
     return p;
+  }
+  /* 2026-12-10 owner "MuseTalk ke reactions sab ke clip bana": a fixed line the S2S tools return (the location dial
+     confirmation) is spoken by the card itself when a pre-rendered MuseTalk video of it exists, so the face shows the
+     real lip-sync; the realtime model stays quiet for that turn (s2s.js). 2D face only (not over Anam). */
+  function s2sSayFixed(text) {
+    if (!text || LIVE.on || !PUP.on || state.closed || !ttsAvailable() || !TV.index || !TV.index[tvNorm(text)]) return false;
+    add(text, "bot"); setStatus("speaking", true);
+    playClip(text).then(() => { if (!state.closed) setStatus("listening", true); });
+    return true;
   }
   function s2sFallback() {
     S2SX.failed = true; S2SX.on = false;
@@ -6526,6 +8040,10 @@ requestAnimationFrame(() => setTimeout(() => {
   $("txt").addEventListener("keydown", (e) => {
     if (e.key === "Enter") $("send").click();
   });
+  // r4: while the customer types she watches the chat box (eyes a little down) and now and then gives a small nod
+  const typeSeen = () => { const now = performance.now(); if (now - (SAC.typeAt || 0) > 2500 && !SAC.until) SAC.next = Math.min(SAC.next || 0, now + 120); SAC.typeAt = now;
+    if (M3.on && !POSE.reduce && !speakingNow() && now - (ADD.typeNod || 0) > 2600 && Math.random() < 0.45) { ADD.typeNod = now; try { addBump(0.9, 520); } catch (e) {} } };
+  $("txt").addEventListener("focus", typeSeen); $("txt").addEventListener("input", typeSeen);
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     if (state.formOpen) return closeForm();
@@ -6548,8 +8066,18 @@ requestAnimationFrame(() => setTimeout(() => {
     if (document.hidden) {
       if (state.listening) state.rearm = true;
       stopMic(); microMotionStop();
+      if (LIVE.on && LIVE.anam) { LIVE.awayLive = true; LIVE.awayAt = Date.now(); }   // Anam on when the page went away (dialer)
     } else {
       if (!state.closed) microMotionStart();
+      // 2026-12-10 (phone, back from the dialer): Android drops the WebRTC stream of a page in the background and Anam then
+      // closes the session (CLOSED_BY_ENGINE after ~15 s); the card stayed on the 2D face for the rest of the call. Start
+      // Anam again on return (at most 3 times a call; a refused token, e.g. minutes used up, is not retried).
+      if (LIVE.awayLive) { LIVE.awayLive = false; LIVE.backAt = Date.now(); anamResume(); }
+      // 2026-12-10 (phone, back from the dialer): Android had dropped the videos' data (readyState 0) -> the face showed a
+      // blank plate. Reload and restart the ones that lost it.
+      for (const v of document.querySelectorAll("#stage video")) {
+        try { if (v.readyState < 2 && (v.getAttribute("src") || v.currentSrc)) { const play = !v.paused || v.autoplay || v.loop; v.load(); if (play) v.play().catch(() => {}); } } catch (e) {}
+      }
       if (state.rearm) { state.rearm = false; if (state.active && !state.closed && !state.busy) setTimeout(listen, 300); }
     }
   });

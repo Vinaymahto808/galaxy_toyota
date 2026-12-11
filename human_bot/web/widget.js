@@ -236,8 +236,15 @@
     v.muted = true; v.defaultMuted = true; v.loop = true; v.playsInline = true; v.autoplay = true; v.preload = "auto";
     v.setAttribute("muted", ""); v.setAttribute("playsinline", ""); v.setAttribute("aria-hidden", "true");
     v.addEventListener("playing", function () { v.classList.add("on"); });
-    v.addEventListener("error", function () { if (v.parentNode) v.parentNode.removeChild(v); bubbleVid = null; });
-    v.src = BASE + "/avatar_bubble.mp4";
+    // data-face="v2" (TEST, 2026-12-09): the calm closed-lip loop (prepared/bubble_v2.mp4: two whole-head idle takes,
+    // photo pose at both ends, so no jump at the loop); it falls back to the old loop if this server has none
+    var v2 = tag.getAttribute("data-face") === "v2";
+    try { if (new URLSearchParams(location.search).get("face") === "v2") v2 = true; } catch (e) {}
+    v.addEventListener("error", function () {
+      if (v2 && v.src.indexOf("/avatar_bubble_v2.mp4") >= 0) { v.src = BASE + "/avatar_bubble.mp4"; return; }
+      if (v.parentNode) v.parentNode.removeChild(v); bubbleVid = null;
+    });
+    v.src = BASE + (v2 ? "/avatar_bubble_v2.mp4" : "/avatar_bubble.mp4");
     disc.appendChild(v);
     bubbleVid = v;
     var p = v.play();
@@ -268,6 +275,8 @@
     /* Anam TEST (owner 2026-12-02): a site page opened with ?avatar=anam opens the card on the live Anam face.
        The server only mints a token when it runs with HUMAN_BOT_ANAM_TEST=1; otherwise the card stays 2D. */
     try { if (new URLSearchParams(location.search).get("avatar") === "anam") p.set("live", "anam"); } catch (e) {}
+    /* the new 2D face (2026-12-10): data-face="v2" on the script tag, or a site page opened with ?face=v2 */
+    try { if ((tag && tag.getAttribute("data-face") === "v2") || new URLSearchParams(location.search).get("face") === "v2") p.set("face", "v2"); } catch (e) {}
     /* data-clips="neha" (default) | "sample" — which reaction-clip set the card plays */
     var clips = tag && tag.getAttribute("data-clips");
     if (clips) p.set("clips", clips);
@@ -360,6 +369,8 @@
     if (d.type === "hhbot:size") { panel.classList.toggle("mini", d.size === "mini"); fitKeyboard(); avoidCorner(); }
     if (d.type === "hhbot:navigate") { navigate(d.path); if (isPhone()) goMini(); }
     if (d.type === "hhbot:siteform_open") requestSiteForm(d.data || {});
+    // initiate_phone_call (2026-12-10): the card asks the page to open the phone's dialer on a location's number
+    if (d.type === "hhbot:dial" && typeof d.tel === "string" && /^tel:\+91[6-9]\d{9}$/.test(d.tel)) { try { window.location.href = d.tel; } catch (x) {} }
     if (d.type === "hhbot:siteform") {
       if (FILLING) return;                 // one fill at a time: a second request would click the same popup
       FILLING = true;

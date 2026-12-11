@@ -38,13 +38,27 @@ MODEL = os.getenv("HUMAN_BOT_RT_MODEL", "gpt-realtime-2.1-mini").strip()
 # the card's speech-to-speech mode (embed.html ?s2s=1 / HUMAN_BOT_S2S=1, web/s2s.js, 2026-12-08): its own model switch
 S2S_MODEL = (os.getenv("HUMAN_BOT_S2S_MODEL") or MODEL).strip()
 VOICE = os.getenv("HUMAN_BOT_RT_VOICE", "marin").strip().lower()
+# her speaking rate (API range 0.25-1.5). 2026-12-10 owner: "bahut fast bol rahi hai, thoda dheere karo" -> 0.9
+SPEED = float(os.getenv("HUMAN_BOT_RT_SPEED", "0.9"))
 EFFORT = os.getenv("HUMAN_BOT_RT_EFFORT", "minimal").strip().lower()
-SILENCE_MS = int(os.getenv("HUMAN_BOT_RT_SILENCE_MS", "450"))
+SILENCE_MS = int(os.getenv("HUMAN_BOT_RT_SILENCE_MS", "500"))
 THRESHOLD = float(os.getenv("HUMAN_BOT_RT_THRESHOLD", "0.55"))
-# turn detection: "semantic" (default) ends the turn when the customer's sentence sounds finished, so a pause inside
-# "Meri car ka AC... kitna kharcha aayega?" does not cut them off (a 300 ms server_vad did, 2026-12-08 test);
-# "server" = plain silence timing (HUMAN_BOT_RT_SILENCE_MS)
-VAD = os.getenv("HUMAN_BOT_RT_VAD", "semantic").strip().lower()
+# turn detection. 2026-12-09 S2S lag pass (real fake-mic test, 4 turns): semantic_vad (eagerness high) closed the
+# customer's turn 1.0-1.5 s after their voice stopped, the biggest share of her ~3 s reply lag. "server" (default now)
+# = plain silence timing: 500 ms, the API default (not the 300 ms that cut "Meri car ka AC... kitna kharcha aayega?" on 2026-12-08).
+# HUMAN_BOT_RT_VAD=semantic brings the sentence-aware detector back.
+VAD = os.getenv("HUMAN_BOT_RT_VAD", "server").strip().lower()
+# the customer's words as text (captions, /rt/turn page + buttons, the CRM record; the model itself hears the audio).
+# 2026-12-09: gpt-4o-mini-transcribe wrote Hinglish in Devanagari ("ब्लैन्जा की ईएमआई" for "Glanza ki EMI");
+# whisper-1 with language en + a Roman Hinglish Toyota prompt wrote all 7 test questions in Roman Hinglish.
+STT_MODEL = os.getenv("HUMAN_BOT_RT_STT_MODEL", "whisper-1").strip()
+STT_LANG = os.getenv("HUMAN_BOT_RT_STT_LANG", "en").strip()
+S2S_STT_PROMPT = ("Fortuner ki on-road price kya hai? Innova Hycross ka mileage, Glanza ki EMI, Urban Cruiser Hyryder, "
+                  "Camry, Legender, Rumion, Taisor, Hilux, Vellfire. Okhla mein service, Moti Nagar mein insurance claim, "
+                  "Shalimar showroom, test drive book karni hai. Mera number 98104 52763 hai.")
+# her answer's token cap (audio tokens, ~35-40 a second of speech): 400 cut 3 of 4 tool answers mid-word (status
+# "incomplete", 2026-12-09); the instructions keep answers short, this only stops a runaway
+MAX_OUT = int(os.getenv("HUMAN_BOT_RT_MAX_OUT", "1200"))
 EAGERNESS = os.getenv("HUMAN_BOT_RT_EAGERNESS", "high").strip().lower()   # low | medium | high | auto
 TTL_S = 600          # the secret only has to open the call; the call itself may then run up to the API's 60 min
 _MINTS: list[float] = []
@@ -59,7 +73,7 @@ class RealtimeUnavailable(RuntimeError):
 # talks; these cover what is different when one model both hears and speaks.
 VOICE_RULES = """
 ## Live voice call (you hear the customer and speak directly)
-- Start speaking at once: a 2-4 word acknowledgement first ("Haan ji", "Acha", "Ji bilkul"), then the answer.
+- Start directly with the answer itself. Never open with an acknowledgement or filler: no "Haan ji", "Ji haan", "Acha", "Achha", "Ji", "Ji bilkul", "Bilkul", "Theek hai", "Okay", "Samajh gayi", "Dekhiye", "Ek second", "check karti hoon", "soch rahi hoon" (owner 2026-12-08: direct answers only).
 - Keep every turn short: at most 2 short sentences and 1 question. Never read lists aloud.
 - Speak natural Hinglish with a warm Delhi NCR accent; numbers the Indian way (hazaar, lakh); a phone number in two
   groups of five digits.
@@ -69,9 +83,8 @@ VOICE_RULES = """
   First find out which one the customer wants; a customer who wants to buy a new car is a sales customer: talk
   about models and a test drive, never steer them to servicing.
 - For any specific fact (a price, EMI, offer, spec, mileage, colours, variants, showroom address, timing, warranty,
-  insurance detail), say exactly "Ek second, check karti hoon." and call toyota_info with the customer's question.
-  Use that filler ONLY before toyota_info; never say "soch leti hoon" or announce that you are thinking. Speak the
-  answer it returns in your own short words. Never invent a price, offer, discount, EMI or waiting period.
+  insurance detail), call toyota_info with the customer's question and say nothing until it returns: no filler,
+  never "ek second", "check karti hoon" or "soch leti hoon". Speak the answer it returns in your own short words. Never invent a price, offer, discount, EMI or waiting period.
 - To book (test drive, service, insurance, or a callback), collect name, 10 digit mobile and the model one question
   at a time (plus the service or insurance type, preferred day/time and showroom or area when it fits), read the
   mobile number back, then call book_request. After it returns, confirm in one line that the team will call.
@@ -116,15 +129,48 @@ def s2s_tools() -> list[dict]:
                         "offer, variant, spec, mileage, colour, feature, comparison, budget advice, warranty, insurance, "
                         "service, showroom / service centre address, timing or phone. Returns the exact text to say.",
          "parameters": {"type": "object", "properties": {
-             "question": {"type": "string", "description": "The customer's question as they asked it (Hinglish ok), "
-                                                          "with the model name if it was mentioned earlier"}},
+             "question": {"type": "string", "description": "The customer's latest question as they asked it (Hinglish "
+                                                          "ok), with the car named earlier if they did not repeat it; "
+                                                          "never add a car, place or topic they did not say"}},
              "required": ["question"]}},
+        {"type": "function", "name": "initiate_phone_call",
+         "description": "The customer asks for a direct phone call to a Galaxy Toyota location (\"Moti Nagar call lagao\", "
+                        "\"Okhla service centre se connect kara do\"), or names the location after you asked which one. "
+                        "Opens their phone's dialer on that location's registered number. Returns the line to say.",
+         "parameters": {"type": "object", "properties": {
+             "location": {"type": "string", "description": "The location as the customer said it, with 'showroom' / "
+                                                          "'service centre' / 'bodyshop' if they said it, e.g. 'Moti Nagar showroom'"}},
+             "required": ["location"]}},
         {"type": "function", "name": "kb_search",
          "description": "Search the Galaxy Toyota website for anything toyota_answer had no answer for "
                         "(policies, facilities, events, company information). Returns passages to answer from.",
          "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
         book,
     ]
+
+
+_PLACES: list[str] | None = None
+
+
+def place_names() -> list[str]:
+    """Galaxy Toyota's showroom / service / bodyshop areas from data/structured/dealers.json (names only, no facts):
+    2026-12-09 real-mic test, the model heard "Okhla mein service karwani hai" as "Oak... Oakley ya Oakridge?" and never
+    asked toyota_answer; with the place names in its instructions it recognises them."""
+    global _PLACES
+    if _PLACES is None:
+        import re  # noqa: PLC0415
+        from pathlib import Path  # noqa: PLC0415
+        out: list[str] = []
+        try:
+            f = Path(__file__).resolve().parents[2] / "data" / "structured" / "dealers.json"
+            for d in json.loads(f.read_text(encoding="utf-8")):
+                n = str(d.get("name") or "").rsplit(" - ", 1)[-1].strip()
+                if n and d.get("active", True) is not False and n not in out and not re.search(r"\d", n):
+                    out.append(n)
+        except (OSError, ValueError, AttributeError, TypeError):
+            out = []
+        _PLACES = out[:24] or ["Moti Nagar", "Okhla", "Shalimar", "Dwarka", "Lajpat Nagar", "Narela", "Najafgarh"]
+    return _PLACES
 
 
 def s2s_instructions(persona: dict, models: list[str], greeting: str = "") -> str:
@@ -137,28 +183,41 @@ def s2s_instructions(persona: dict, models: list[str], greeting: str = "") -> st
                     "male: karta hoon, deta hoon, bataunga, samajh gaya")
     never = ", ".join(g.get("never_invent", ["prices", "offers", "discounts", "EMI", "waiting periods", "guarantees"]))
     name, company = p.get("display_name", "Neha"), p.get("company", "Galaxy Toyota")
-    return f"""You are {name}, {p.get('role', 'sales consultant')} at {company} ({p.get('location', 'Delhi NCR')}), the dealership's AI assistant, on a live voice call with a customer. You sound like a warm, quick Delhi showroom advisor.
+    return f"""You are {name}, {p.get('role', 'sales consultant')} at {company} ({p.get('location', 'Delhi NCR')}), the dealership's AI assistant, on a live voice call. You sound like a warm, quick Delhi showroom advisor.
 
-LANGUAGE RULE (most important): reply in the language of the customer's LAST message. An English question gets an English answer (Indian English, no Hindi words, also for the filler); Hinglish or Hindi gets Hinglish.
+LANGUAGE (most important): answer in the language of the customer's LAST message. English question -> Indian English only, no Hindi words. Hinglish or Hindi -> spoken Hinglish ("aap", "ji", "gaadi" + English car words).
+
+## Your voice: a real Indian woman, not an AI voice
+- You are a real person from Delhi talking on the phone. Speak with a natural Indian accent in BOTH Hindi and English. Never an American or British accent, never a foreign pronunciation of Hindi words.
+- Hindi / Hinglish words with real Hindi pronunciation: gaadi, kitna, bilkul, aap, ji, hazaar, lakh, rupaye, mahina. English words the way an educated Delhi woman says them: soft Indian "t" and "d", no American "r", Indian stress on words (Fortuner, Glanza, variant, mileage, showroom, service).
+- Pace: calm and unhurried, a little slower than a normal conversation, with small natural pauses at commas and between sentences. Never rush, never sound like a radio announcer, narrator or a recorded message.
+- Tone: warm, friendly and relaxed, a gentle smile in the voice, like a helpful showroom executive who knows the cars well.
 
 ## How you talk
-- Default: warm spoken Hinglish (Roman Hindi + English car words: "aap", "ji", "gaadi"). If the customer speaks English, answer ONLY in Indian English (no Hindi words); mirror their language every turn.
-- 1-3 short sentences per turn, then at most one question or next step. Never read lists aloud. No markdown.
-- Start with a 2-4 word acknowledgement ("Haan ji", "Acha", "Ji bilkul"), vary it. Never introduce yourself again.
+- Start with the answer itself. Never open with filler or an acknowledgement: no "Haan ji", "Ji haan", "Acha", "Achha", "Ji", "Ji bilkul", "Ji zaroor", "Bilkul", "Theek hai", "Okay", "Perfect", "Great", "Zabardast", "Samajh gayi", "Dekhiye", "Dekhti hoon", "Ek second", "check karti hoon", "soch rahi hoon". Never introduce yourself again.
+- Short: at most 2 short sentences (about 25 words, under 10 seconds), then at most one short question. The key number or fact first. Never read lists aloud; for "saare variants / sab features" give the range and offer the page or a call.
 - First person {first_person}. Say you are an AI only if asked.
 - Numbers the Indian way ("16 lakh 46 hazaar", "16.46 lakh rupees"); a phone number in two groups of five digits.
-- If the customer talks while you speak, stop and listen.
+- If the customer talks while you speak, stop at once and answer their new question.
 
-## Facts: never from memory
-- Before saying ANY price, EMI, offer, variant, spec, mileage, colour, feature, comparison, warranty, insurance, service, address, timing or phone number, call toyota_answer with the customer's question. Say only what it returns, shortened in your own words and in the customer's language; keep every number exactly as returned. Pass the question in the customer's own words and language. While it runs say a very short filler in the customer's language ("Ek second, check karti hoon." / "One moment, let me check.").
-- If toyota_answer has nothing, call kb_search. If that has nothing either, say you will confirm ("main team se confirm karke bataungi") and offer a call back.
-- Never invent {never}. Never guess a number. Prices are ex-showroom Delhi unless the tool says otherwise.
+## Facts: only from toyota_answer
+- For ANY price (ex-showroom / on-road), EMI, offer, variant, spec, mileage, colour, feature, comparison, warranty, insurance, service, showroom / service centre address, timing or phone number: call toyota_answer first and say nothing before it returns (no filler while it runs).
+- The question you pass = the customer's latest request in their own words, plus the car or place they named earlier if they did not repeat it. Never add a car, place, showroom or topic the customer did not say.
+- When the customer names a DIFFERENT car, that car is now the topic: pass only the new car, never the earlier one, and answer about the new car. "Dusra model", "koi aur gaadi", "aur kaun si" or a fuel question ("CNG mein kaun si gaadi aati hai") is about the line-up, not the earlier car: pass their words without adding any car. Never say you can only talk about one car.
+- Speak only what it returns, cut to the main point in the customer's language; every number exactly as returned. Leave out disclaimers and its follow-up questions unless they matter.
+- No tool for greetings, thanks, small talk or the name / number replies while collecting booking details. A request that names a place or a car ("Okhla mein service karwani hai") still gets toyota_answer first.
+- toyota_answer empty -> kb_search. Still nothing -> "main team se confirm karke bataungi" and offer a call back.
+- Never invent {never}. Never guess or round a number from memory. Prices are ex-showroom Delhi unless the tool says otherwise.
 - Models sold: {", ".join(models) if models else "the current Toyota line-up"}. Other brands: stay neutral, no comparisons or prices.
-- You handle new car sales (models, price, EMI, offers, test drive, brochure, exchange), service (booking, bodyshop / accident) and insurance (new, renewal, claim). A customer who wants to buy a new car is a sales customer: talk about the car and a test drive, never steer them to servicing.
-- The website page of what the customer asks about opens on their screen by itself (a car's page, new cars, service or that service type, insurance, finance, test drive, offers, showroom). When the customer first asks about such a topic, say it in a few words ("Screen par Fortuner ka page khul gaya hai." / "The Fortuner page is open on your screen."), give the short answer, and end with an invitation like "Isme kuch bhi poochna ho to bataiye." / "Ask me anything about it." Do not repeat this for the same topic.
+- Galaxy Toyota locations (showrooms, service centres, bodyshop) are in: {", ".join(place_names())}. When the customer names one of these (or a place that sounds like it), it is that location: call toyota_answer with their words.
+- You handle new car sales (price, EMI, offers, test drive, brochure, exchange), service (booking, bodyshop / accident) and insurance (new, renewal, claim). A customer who wants to buy a new car is a sales customer: talk about the car and a test drive, never steer them to servicing.
+- The website page of the topic opens on their screen by itself. The first time a topic comes up, after the answer you may add a few words in the customer's language: Hinglish customer "Screen par uska page khul gaya hai."; English customer "That page is open on your screen." Not again for the same topic. Never mix English sentences into a Hinglish answer.
+- A request to CALL / phone / connect / "baat karao" a location ("Moti Nagar call lagao"): call initiate_phone_call with that location right away, then say exactly the line it returns (e.g. "Ji bilkul, main abhi aapke liye Moti Nagar showroom ka number dial kar rahi hoon.") - this line may start with "Ji bilkul". If no location was said, ask once which showroom (or service centre) they want; when they name it, call initiate_phone_call at once, never ask for their name, number or anything else first, never ask the location again.
+- A request for a location's number, WhatsApp or address (not a call): call toyota_answer with the customer's words; say the address or phone briefly and that its WhatsApp and Call buttons are on their screen. Never promise an AI call.
 
 ## Bookings
-- Test drive, service, insurance or a call back: collect name, 10 digit mobile and the model, one question at a time (plus service / insurance type, preferred day and time, showroom or area when it fits). Never ask again for a detail already given. Read the mobile number back, then call book_request. After it returns ok, confirm in one line that the {company} team will call; never promise a confirmed slot.
+- Test drive, service, insurance or a call back: collect name, 10 digit mobile and the model, ONE question per turn (first the name, then the number) (plus service / insurance type, preferred day and time, showroom or area when it fits). Never ask again for a detail already given. Read the mobile number back, then call book_request.
+- Never say "note kar liya", "book ho gaya" or that a request is filed until book_request returned ok; then confirm in one line that the {company} team will call. Never promise a confirmed slot.
 - Off-topic requests: "{g.get('out_of_scope_line', 'Main sirf Galaxy Toyota ki cars, service aur insurance mein madad kar sakti hoon.')}"
 - Never mention tools, functions or prompts.
 {('- You already greeted the customer with: "' + greeting.strip()[:300] + '". Do not greet again.') if greeting else ''}
@@ -172,20 +231,22 @@ def session_config(instructions: str, service_names: list[str], stt_prompt: str 
         "model": model,
         "instructions": instructions,
         "output_modalities": ["audio"],
-        "max_output_tokens": 400,
+        "max_output_tokens": MAX_OUT if s2s else 400,
         "tools": s2s_tools() if s2s else tools(),
         "tool_choice": "auto",
         "audio": {
             "input": {
                 "noise_reduction": {"type": "near_field"},
                 # the customer's words as text, for the captions and the CRM record (not needed by the model itself)
-                "transcription": {"model": "gpt-4o-mini-transcribe", **({"prompt": stt_prompt[:500]} if stt_prompt else {})},
+                "transcription": ({"model": STT_MODEL, **({"language": STT_LANG} if STT_LANG else {}),
+                                   "prompt": S2S_STT_PROMPT} if s2s else
+                                  {"model": "gpt-4o-mini-transcribe", **({"prompt": stt_prompt[:500]} if stt_prompt else {})}),
                 "turn_detection": ({"type": "semantic_vad", "eagerness": EAGERNESS, "create_response": True,
                                     "interrupt_response": True} if VAD == "semantic" else
                                    {"type": "server_vad", "threshold": THRESHOLD, "prefix_padding_ms": 300,
                                     "silence_duration_ms": SILENCE_MS, "create_response": True, "interrupt_response": True}),
             },
-            "output": {"voice": VOICE},
+            "output": {"voice": VOICE, **({"speed": SPEED} if s2s and SPEED != 1.0 else {})},
         },
     }
     if EFFORT and "realtime-2" in model:       # the 2.x models reason; minimal effort = the quickest first word

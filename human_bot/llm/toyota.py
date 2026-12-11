@@ -68,7 +68,9 @@ class Data:
         self.by_key = {m["model_key"]: m for m in self.models}
         self.variants = L("variants")
         self.prices = {(p["model_key"], p["variant_key"]): p for p in L("pricing")}
-        self.offers = [o for o in L("offers") if o.get("business_unit", "galaxy_toyota") == "galaxy_toyota"]
+        # a row marked stale (2026-12-09: "This August ... EMI in January") is kept in the file for the owner, never said
+        self.offers = [o for o in L("offers") if o.get("business_unit", "galaxy_toyota") == "galaxy_toyota"
+                       and not str(o.get("status") or "").startswith("stale")]
         self.dealers = [d for d in L("dealers") if d.get("active", True)]
         self.emi = (L("emi_config") or [{}])[0]
         self.bu = (L("business_units") or [{}])[0]
@@ -146,7 +148,7 @@ def first_sentences(text: str, n: int) -> str:
 
 # ---------------------------------------------------------------------------------------------- recognisers
 _I = re.I
-PRICE_RE = re.compile(r"\b(price|prices|prise|pricing|kimat|keemat|qeemat|kimmat|daam|dam|rate|cost|costs|kitne\s+(?:ka|ki|ke|mein|me|tak)|"
+PRICE_RE = re.compile(r"\b(price|prices|prise|pricing|kimat|keemat|qeemat|kimmat|daam|dam|rate|cost|costs|costly|kitne\s+(?:ka|ki|ke|mein|me|tak)|"
                       r"kitna\s+(?:hai|padega|aayega|aaega|lagega|ka)|how\s+much|ex-?\s?showroom|on[-\s]?road|kharch\w*|charges?)\b|"
                       r"कीमत|क़ीमत|दाम|प्राइस|खर्च|कितने\s*(?:का|की|में)", _I)
 # a price word that is not just "kitna hai" ("mileage kitna hai" is a mileage question)
@@ -175,6 +177,10 @@ ONROAD_RE = re.compile(r"\bon[-\s]?road\b|ऑन\s*रोड", _I)
 EMI_RE = re.compile(r"\b(emi|e\.m\.i|loan|finance|financing|kisht|kist|instal+ment|down\s*-?\s*payment|interest|byaj|byaaj|"
                     r"rate\s+of\s+interest)\b|ईएमआई|किस्त|लोन|ब्याज|फाइनेंस", _I)
 OFFER_RE = re.compile(r"\b(offers?|discount\w*|schemes?|deals?|cashback|chhoot|chhut|benefit\w*)\b|ऑफर|छूट|डिस्काउंट", _I)
+# a car problem told by its symptom (noise / vibration / not cooling / warning light), Roman or Devanagari (2026-12-09)
+NOISE_RE = re.compile(r"\b(awaaz|aawaz|awaz|aavaz|noise|sound\s+aa\w*|khat\s*-?\s*khat|khad\s*-?\s*khad|thak\s*-?\s*thak|vibrat\w*|"
+                      r"kaanp\w*|jhatk\w*|thanda\s+nahi|cooling\s+nahi|warning\s+light|check\s+engine|light\s+jal\s+rahi|dhuan|"
+                      r"leak\w*|rattl\w*|squeak\w*|grind\w*)\b|आवाज़|आवाज|खट\s*खट|खड़\s*खड़|कंपन|झटक|ठंडा\s*नहीं|लीक|धुआँ|धुंआ", _I)
 TD_RE = re.compile(r"\btest\s*-?\s*driv\w*|\btestdrive\b|टेस्ट\s*ड्राइव|\bdrive\s+kar(?:ke|na|ni|\s+ke)\s+(?:dekh\w*|hai)", _I)
 SERVICE_RE = re.compile(r"\b(servic\w*|sarvis\w*|maintenance|repair\w*|denting|dent|painting|paint|scratch\w*|detailing|"
                         r"polish\w*|t-?\s?gloss|ceramic|coating|wash\w*|oil\s+change|express\s+service|bodyshop|body\s+shop|"
@@ -183,7 +189,9 @@ SERVICE_RE = re.compile(r"\b(servic\w*|sarvis\w*|maintenance|repair\w*|denting|d
 BOOK_RE = re.compile(r"\b(book\w*|appointment|slot|schedul\w*|karwa\w*|karva\w*|karana|karani|kara\s+do|karna\s+(?:hai|h)|karni\s+(?:hai|h)|"
                      r"chahiye|chahte|chahti|want|need|kar\s+do|kardo|kar\s+dijiye|lena\s+hai|leni\s+hai)\b|बुक|करवा|कराना|करानी|चाहिए", _I)
 LOC_RE = re.compile(r"\b(showrooms?|shoroom|address|addres|kahan|kahaan|kaha|kidhar|where|locations?|located|branch\w*|near\w*|paas|"
-                    r"nazdeek|najdeek|kareeb|workshops?|service\s+cent(?:er|re)s?|dealers?(?:hip)?|outlets?)\b|शोरूम|कहाँ|कहां|पता|वर्कशॉप", _I)
+                    r"nazdeek|najdeek|kareeb|workshops?|service\s+cent(?:er|re)s?|dealers?(?:hip)?|outlets?)\b|शोरूम|कहाँ|कहां|वर्कशॉप|"
+                    # "पता" alone is also "to know" ("महंगा पता रहेगा" got the showroom list, 2026-12-09): only as an address
+                    r"(?:का|की|के)\s*पता|पता\s*(?:क्या|बता|दे|भेज|शेयर|share|send)", _I)
 TIME_RE = re.compile(r"\b(timings?|time\s+kya|kitne\s+baje|kab\s+(?:tak|se)\s+(?:khul\w*|open|band)|khul\w*|open\w*|close\w*|band\s+(?:hota|hote|rehta|hai)|"
                      r"hours|sunday|ravivar|holiday|chhutti|working\s+days?|saturday)\b|खुल|बजे|टाइमिंग|रविवार|संडे", _I)
 WARRANTY_RE = re.compile(r"\b(warrant\w*|waranty|warenty|guarantee|gaurantee|extended(?!\s+service))\b|वारंटी|एक्सटेंडेड", _I)
@@ -214,7 +222,7 @@ MILEAGE_RE = re.compile(r"\b(mileage|milage|average|avg|kitna\s+(?:chalti|deti|c
 SEAT_RE = re.compile(r"\b(seat\w*|seater|kitne\s+log|family\s+ke\s+liye)\b|सीट", _I)
 AIRBAG_RE = re.compile(r"\b(airbags?|safety\s+features?|ncap|safety\s+rating)\b|एयरबैग", _I)
 ENGINE_RE = re.compile(r"\b(engine|cc|power|bhp|torque)\b|इंजन", _I)
-FUEL_RE = re.compile(r"\b(petrol|diesel|cng|hybrid|electric|ev|fuel\s+type)\b|पेट्रोल|डीजल|हाइब्रिड", _I)
+FUEL_RE = re.compile(r"\b(petrol|diesel|cng|hybrid|electric|ev|fuel\s+type)\b|पेट्रोल|डीजल|हाइब्रिड|सीएनजी|इलेक्ट्रिक", _I)
 TRANS_RE = re.compile(r"\b(automatic|manual|amt|gear\w*|transmission|cvt)\b|ऑटोमैटिक", _I)
 ABOUT_MODEL_RE = re.compile(r"\b(batao|bataiye|bataye|about|details?|jaankari|jankari|features?|kaisi\s+hai|kaisa\s+hai|tell\s+me|info\w*)\b|बताइए|बताओ|बारे", _I)
 BUDGET_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(lakh|lac|lakhs|l\b|लाख)", _I)
@@ -229,6 +237,11 @@ BUDGET_CTX_RE = re.compile(r"\b(budget|under|andar|tak|within|mein\s+(?:kaunsi|k
 # "mobile number bata dijiye" again)
 BUDGET_RANGE_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:lakh|lac|l\b|लाख)?\s*(?:se|-|–|to|aur|and|से)\s*(\d+(?:\.\d+)?)\s*(?:lakh|lac|lakhs|l\b|लाख)", _I)
 YEARS_RE = re.compile(r"(\d+)\s*(?:saal|sal|years?|yrs?|वर्ष|साल)", _I)
+DOWN_AMT_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:lakh|lac|lakhs|l|लाख)\b\s*(?:ka|ki|ke|rupees?|rs)?\s*(?:ka|ki|ke)?\s*(?:down\s*-?\s*payment|dp|डाउन)"
+                         r"|down\s*-?\s*payment\s*(?:of|mein|me|main|:|-)?\s*(\d+(?:\.\d+)?)\s*(?:lakh|lac|lakhs|l|लाख)\b", _I)
+ZERO_DOWN_RE = re.compile(r"\b(zero|0|bina|without|no)\s+down\s*-?\s*payment\b|zero\s+dp\b|ज़ीरो\s*डाउन|बिना\s*डाउन", _I)
+THANKS_RE = re.compile(r"\b(thank\w*|thanku|thnx|thx|shukriya|shukria|dhanyavaad|dhanyawad|bahut\s+help|help\s+mil\w*|bye|alvida)\b"
+                       r"|धन्यवाद|शुक्रिया|थैंक", _I)
 CANCEL_RE = re.compile(r"\b(cancel\w*|rehne\s+do|rahne\s+do|chhod\w*|mat\s+karo|nahi\s+chahiye|not\s+interested|forget\s+it|don'?t\s+(?:book|want))\b|कैंसल|रहने\s*दो", _I)
 REFUSE_PHONE_RE = re.compile(r"\b(nahi\s+(?:dena|dunga|dungi|doonga|bataunga|batana)|number\s+nahi|don'?t\s+want\s+to\s+share|no\s+number|"
                              r"rather\s+not)\b", _I)
@@ -365,6 +378,17 @@ AREAS = {   # spoken area -> dealer area as in dealers.json
     "मोती नगर": "Moti Nagar", "द्वारका": "Dwarka", "लाजपत नगर": "Lajpat Nagar", "ओखला": "Okhla Industrial Estate",
     "छतरपुर": "Chattarpur", "नरेला": "Narela", "नजफगढ़": "Najafgarh", "शालीमार": "Shalimar District Centre",
     "मुंडका": "Mundka", "आजादपुर": "Azadpur", "आज़ादपुर": "Azadpur",
+    # how the name comes back from speech-to-text (owner 2026-12-08: "salema se connect karao", "chhatarpuri")
+    "salimar": "Shalimar District Centre", "shalimaar": "Shalimar District Centre", "salema": "Shalimar District Centre",
+    "shalema": "Shalimar District Centre", "chhatarpuri": "Chattarpur", "chattarpuri": "Chattarpur", "chatarpur": "Chattarpur",
+    "okla": "Okhla Industrial Estate", "ओकला": "Okhla Industrial Estate", "सालेमा": "Shalimar District Centre",
+    "छतरपुरी": "Chattarpur", "शालिमार": "Shalimar District Centre", "लाजपत": "Lajpat Nagar", "गोकलपुरी": "Gokalpuri",
+    "गोकुलपुरी": "Gokalpuri", "राजापुरी": "Rajapuri",
+    # 2026-12-09 location QA (D5): spellings and STT forms
+    "dwaraka": "Dwarka", "dwarika": "Dwarka", "lajpatnagar": "Lajpat Nagar", "narella": "Narela", "najafgadh": "Najafgarh",
+    "najafgar": "Najafgarh", "mundaka": "Mundka", "raja puri": "Rajapuri", "rajpuri": "Rajapuri", "azaadpur": "Azadpur",
+    "ajadpur": "Azadpur", "द्वारिका": "Dwarka", "नरेला": "Narela", "मुंडका": "Mundka", "नजफगढ": "Najafgarh",
+    "आजादपुर": "Azadpur", "अजादपुर": "Azadpur", "लाजपतनगर": "Lajpat Nagar", "मोतीनगर": "Moti Nagar",
 }
 NEAR = {   # common Delhi NCR areas -> the nearest Galaxy Toyota area (sales, service)
     "janakpuri": ("Rajapuri", "Moti Nagar"), "uttam nagar": ("Rajapuri", "Moti Nagar"), "palam": ("Rajapuri", "Moti Nagar"),
@@ -383,6 +407,9 @@ NEAR = {   # common Delhi NCR areas -> the nearest Galaxy Toyota area (sales, se
     "bawana": ("Narela", "Narela"), "alipur": ("Narela", "Narela"), "sonipat": ("Narela", "Narela"),
     "civil lines": ("Shalimar District Centre", "Azadpur"), "connaught place": ("Moti Nagar", "Moti Nagar"),
     "faridabad": ("Okhla Industrial Estate", "Okhla Industrial Estate"),
+    # D21 / D5 (2026-12-09): Mayapuri is next to Moti Nagar (not Rajapuri)
+    "mayapuri": ("Moti Nagar", "Moti Nagar"), "मायापुरी": ("Moti Nagar", "Moti Nagar"), "burari": ("Shalimar District Centre", "Azadpur"),
+    "bahadurgarh": ("Mundka", "Moti Nagar"), "preet vihar": ("Gokalpuri", "Okhla Industrial Estate"),
 }
 
 
@@ -397,7 +424,19 @@ def norm(text: str) -> str:
     for rx, to in _pg.DEVA_PHRASES:
         t = re.sub(rx, to, t)
     words = _pg._DEVA_RE.findall(t)
-    tail = " ".join(_pg.DEVA_WORDS.get(w, "_") for w in words) if words else ""
+    tail = ""
+    if words:
+        # 2026-12-09 QA: a run of Roman words between Devanagari ones keeps one "_" in the tail too: "कितना waiting
+        # है?" was read as "kitna hai" (a price question -> the price list), "कितना time लगेगा", "booking amount कितना है"
+        parts, prev_latin = [], False
+        for tok in re.findall(r"[ऀ-ॿ]+|[A-Za-z0-9]+", t):
+            if _pg._DEVA_RE.fullmatch(tok):
+                parts.append(_pg.DEVA_WORDS.get(tok, "_"))
+                prev_latin = False
+            elif not prev_latin:
+                parts.append("_")
+                prev_latin = True
+        tail = " ".join(parts)
     return " " + (t + " " + tail).lower() + " "
 
 
@@ -449,6 +488,39 @@ def find_models(text: str) -> list[str]:
     return out
 
 
+# the gearbox / fuel words the site's variant names carry: AT, AMT, CVT, MT, Petrol, Diesel
+_VSUB = [(re.compile(r"\b(automatic|auto|at|amt|cvt|gearless|bina\s+gear)\b|ऑटोमैटिक", _I), re.compile(r"\b(AT|AMT|CVT|e-CVT)\b|Hybrid")),
+         (re.compile(r"\b(manual|mt|gear\s+wali)\b|मैनुअल", _I), re.compile(r"\bMT\b|^(?!.*\b(?:AT|AMT|CVT)\b)(?!.*Hybrid)")),
+         (re.compile(r"\bdiesel\b|डीजल", _I), re.compile(r"Diesel")),
+         (re.compile(r"\bpetrol\b|पेट्रोल", _I), re.compile(r"Petrol|^(?!.*(?:Diesel|CNG|Hybrid))"))]
+
+
+def _variant_words(low: str) -> list[str]:
+    """The variant words the customer used: cng, hybrid, 4x4, automatic, manual, diesel, petrol ..."""
+    out = [t for t, ask, _ in VARIANT_TOKENS if re.search(ask, low, _I)]
+    out += [w for (ask, _), w in zip(_VSUB, ("automatic", "manual", "diesel", "petrol")) if ask.search(low)]
+    return out
+
+
+def variant_subset(ps: list, low: str, missed: list | None = None) -> list:
+    """The variants whose site names carry what the customer said (CNG, hybrid, 4x4, automatic, diesel ...);
+    a filter that leaves nothing is ignored (a petrol-only model asked "petrol ka")."""
+    out = list(ps)
+    for _, ask, name_rx in VARIANT_TOKENS:
+        if re.search(ask, low, _I):
+            keep = [x for x in out if re.search(name_rx, x[0], _I)]
+            if not keep and missed is not None:
+                missed.append(_)
+            out = keep or out
+    for (ask, name_rx), w in zip(_VSUB, ("automatic", "manual", "diesel", "petrol")):
+        if ask.search(low):
+            keep = [x for x in out if name_rx.search(x[0])]
+            if not keep and missed is not None:
+                missed.append(w)
+            out = keep or out
+    return out
+
+
 def find_variant(text: str, key: str) -> tuple[str, int] | None:
     low = norm(text).replace("(", " ( ").replace(")", " ) ")
     best, best_n = None, 0
@@ -463,6 +535,15 @@ def find_variant(text: str, key: str) -> tuple[str, int] | None:
             ok = all(re.search(r"(?<![a-z0-9])" + re.escape(t) + r"(?![a-z0-9])", low) for t in toks)
         if ok and len(toks) > best_n:
             best, best_n = (name, price), len(toks)
+    if best is None:
+        near = []
+        for name, price in data().model_prices(key):
+            toks = [t for t in re.findall(r"[a-z0-9+]+", name.lower()) if len(t) >= 3 and t not in ("petrol", "diesel", "hybrid")]
+            hit = sum(1 for t in toks if re.search(r"(?<![a-z0-9])" + re.escape(t) + r"(?![a-z0-9])", low))
+            if len(toks) >= 3 and hit >= len(toks) - 1:
+                near.append((name, price))
+        if len(near) == 1:
+            best = near[0]
     return best
 
 
@@ -494,12 +575,21 @@ def _pick(en: bool, hi: str, eng: str) -> str:
 def price_answer(text: str, models: list[str], en: bool) -> Reply:
     d = data()
     if ONROAD_RE.search(norm(text)):
-        lead = _pick(en, "On-road price mein ex-showroom ke upar RTO registration, insurance aur baaki charges judte hain, jo variant aur aapke documents par depend karte hain, isliye exact on-road quote sales team deti hai.",
-                     "The on-road price adds RTO registration, insurance and other charges to the ex-showroom price, so the sales team gives the exact on-road quote.")
+        tail = _pick(en, "On-road mein RTO aur insurance judte hain, jiska exact quote sales team deti hai.",
+                     "RTO and insurance are added on-road; the sales team gives the exact quote.")
         if models:
-            lo, hi = d.range_of(models[0])
-            lead += " " + _pick(en, f"{short_name(models[0])} ki ex-showroom Delhi price {rupees(lo, en)} se shuru hoti hai.",
-                                f"The {short_name(models[0])} starts at {rupees(lo, en)} ex-showroom Delhi.")
+            k0 = models[0]
+            v0 = find_variant(text, k0)
+            if v0:
+                num = _pick(en, f"{short_name(k0)} {v0[0]} ki ex-showroom Delhi price {rupees(v0[1], en)} hai.",
+                            f"The {short_name(k0)} {v0[0]} is {rupees(v0[1], en)} ex-showroom Delhi.")
+            else:
+                lo, hi = d.range_of(k0)
+                num = _pick(en, f"{short_name(k0)} ki ex-showroom Delhi price {rupees(lo, en)} se shuru hoti hai.",
+                            f"The {short_name(k0)} starts at {rupees(lo, en)} ex-showroom Delhi.")
+            lead = num + " " + tail
+        else:
+            lead = tail
         return Reply("price_onroad", lead + " " + _pick(en, "Aapka mobile number share karein, team on-road quote bhej degi?",
                                                         "Shall I have the team send you an on-road quote?"),
                      "/price-list", "Price List")
@@ -513,14 +603,43 @@ def price_answer(text: str, models: list[str], en: bool) -> Reply:
     if len(models) == 1:
         k = models[0]
         v = find_variant(text, k)
+        sub, missed = [], []
+        low0 = norm(text)
+        if v and _VSUB[0][0].search(low0) and not _VSUB[0][1].search(v[0]):
+            # "Hyryder G automatic": the G AT, not the manual G
+            v = next((x for x in d.model_prices(k) if x[0].startswith(v[0] + " ") and _VSUB[0][1].search(x[0])), v)
         if not v and len(d.model_prices(k)) > 1:
-            # "Taisor ka top model price" / "base model kitne ka" (2026-12-07 route probe: got the whole range)
-            low = norm(text)
-            ps = d.model_prices(k)
-            if TOP_RE.search(low):
+            # the car's own name is not a variant ask: "Camry Hybrid ka price" is not "a hybrid Camry" (2026-12-09
+            # live check: "Website par Camry Hybrid ka hybrid variant listed nahi hai")
+            low = low0
+            for nm0 in sorted({norm(short_name(k)).strip(), norm(d.by_key[k]["name"]).strip()}, key=len, reverse=True):
+                if nm0 and len(nm0.split()) > 1:
+                    low = low.replace(nm0, " ")
+            ps0 = variant_subset(d.model_prices(k), low, missed)
+            if missed:
+                # "Rumion CNG automatic": no such variant on the site; say so instead of quoting the CNG manual
+                have = ", ".join(f"{n} {rupees(p, en)}" for n, p in sorted(ps0, key=lambda x: x[1])[:3])
+                want = " ".join({"cng": "CNG", "4x4": "4x4", "4x2": "4x2"}.get(w, w) for w in _variant_words(low))
+                return Reply("price", _pick(en, f"Website par {short_name(k)} ka {want} variant listed nahi hai. Jo milte hain: {have}, ex-showroom Delhi. Inmein se kaunsa dekhna chahenge?",
+                                            f"The website doesn't list a {want} {short_name(k)}. Available: {have}, ex-showroom Delhi. Which one would you like?"),
+                             f"/vehicle/{k}", d.by_key[k]["name"])
+            # "Taisor ka top model price" / "base model kitne ka" (2026-12-07 route probe: got the whole range);
+            # "hybrid top" / "hybrid ka base" / "CNG ka price" / "4x4 automatic": within the variants whose names
+            # carry it (sales QA 2026-12-09 #2)
+            ps = ps0
+            if len(ps) == 1:
+                v = ps[0]
+            elif TOP_RE.search(low):
                 v = max(ps, key=lambda x: x[1])
             elif BASE_RE.search(low):
                 v = min(ps, key=lambda x: x[1])
+            elif len(ps) < len(d.model_prices(k)):
+                sub = ps
+        if sub:
+            names = ", ".join(f"{n} {rupees(p, en)}" for n, p in sorted(sub, key=lambda x: x[1])[:4])
+            line = _pick(en, f"{short_name(k)} ke in variants ki ex-showroom Delhi price: {names}. On-road price mein RTO aur insurance alag judte hain. Kaunsa variant dekh rahe hain?",
+                         f"Ex-showroom Delhi for these {short_name(k)} variants: {names}. RTO and insurance are added on-road. Which one are you looking at?")
+            return Reply("price", line, f"/vehicle/{k}", d.by_key[k]["name"])
         if v:
             line = _pick(en, f"{short_name(k)} {v[0]} ki ex-showroom Delhi price {rupees(v[1], en)} hai. On-road price mein RTO aur insurance alag judte hain. Test drive ya on-road quote chahiye?",
                          f"The {short_name(k)} {v[0]} is {rupees(v[1], en)} ex-showroom Delhi. RTO and insurance are added for the on-road price. Would you like a test drive or an on-road quote?")
@@ -553,23 +672,41 @@ def emi_answer(text: str, models: list[str], en: bool) -> Reply:
     years = int(cfg.get("default_tenure_years") or 5)
     low = norm(text)
     ym = YEARS_RE.search(low)
+    note = ""
     if ym and 1 <= int(ym.group(1)) <= 7:
         years = int(ym.group(1))
-    bm = BUDGET_RE.search(low)
+    elif ym and int(ym.group(1)) > 7:
+        note = _pick(en, " Website ke hisaab se tenure 7 saal tak hota hai.", " Per the website the tenure goes up to 7 years.")
+        years = 7
+    # "5 lakh down payment" is the down payment, not the loan (sales QA #8); "zero down" -> the site's minimum 10%
+    dm = DOWN_AMT_RE.search(low)
+    down_amt = float(dm.group(1) or dm.group(2)) * 100_000 if dm else 0.0
+    if ZERO_DOWN_RE.search(low):
+        note = _pick(en, f" Bina down payment ke nahi, website ke hisaab se kam se kam {dp:g}% down payment lagta hai.",
+                     f" It can't be zero; per the website the minimum down payment is {dp:g}%.")
+    bm = BUDGET_RE.search(BUDGET_RE.sub(" ", low, count=1) if dm else low) if dm else BUDGET_RE.search(low)
     if models or bm:
         if models:
             k = models[0]
             v = find_variant(text, k)
             price, label = (v[1], f"{short_name(k)} {v[0]}") if v else (d.range_of(k)[0], f"{short_name(k)} ({_pick(en, 'base variant', 'base variant')})")
-            loan = price * (1 - dp / 100)
-            basis = _pick(en, f"{label} ki ex-showroom price {rupees(price, en)} par, {dp:g}% down payment ke saath",
-                          f"On the {label} at {rupees(price, en)} ex-showroom, with {dp:g}% down payment")
+            if down_amt and down_amt >= price * dp / 100 and down_amt < price:
+                loan = price - down_amt
+                basis = _pick(en, f"{label} ki ex-showroom price {rupees(price, en)} mein se {rupees(int(down_amt), en)} down payment ke baad {rupees(int(loan), en)} ke loan par",
+                              f"On the {label} at {rupees(price, en)} ex-showroom, after {rupees(int(down_amt), en)} down, a loan of {rupees(int(loan), en)}")
+            else:
+                if down_amt and down_amt < price * dp / 100:
+                    note = _pick(en, f" Down payment kam se kam {dp:g}% hota hai, isliye {dp:g}% se hisaab lagaya hai.",
+                                 f" The minimum down payment is {dp:g}%, so I've used {dp:g}%.")
+                loan = price * (1 - dp / 100)
+                basis = _pick(en, f"{label} ki ex-showroom price {rupees(price, en)} par, {dp:g}% down payment ke saath",
+                              f"On the {label} at {rupees(price, en)} ex-showroom, with {dp:g}% down payment")
         else:
             loan = float(bm.group(1)) * 100_000
             basis = _pick(en, f"{rupees(int(loan), en)} ke loan par", f"On a loan of {rupees(int(loan), en)}")
         e = emi_amount(loan, rate, years)
-        line = _pick(en, f"{basis}, {years} saal ke liye aur {rate:g}% ke starting rate par EMI lagbhag {e:,} rupees mahina banti hai. Yeh sirf andaaza hai; actual rate bank aur aapke CIBIL score par depend karta hai. Main finance team se exact EMI ke liye call karwa doon?",
-                     f"{basis}, over {years} years at the starting rate of {rate:g}%, the EMI comes to about {e:,} rupees a month. That's an estimate; the actual rate depends on the bank and your CIBIL score. Shall I have the finance team call you with the exact EMI?")
+        line = _pick(en, f"{basis}, {years} saal ke liye aur {rate:g}% ke starting rate par EMI lagbhag {e:,} rupees mahina banti hai.{note} Yeh sirf andaaza hai; actual rate bank aur aapke CIBIL score par depend karta hai. Main finance team se exact EMI ke liye call karwa doon?",
+                     f"{basis}, over {years} years at the starting rate of {rate:g}%, the EMI comes to about {e:,} rupees a month.{note} That's an estimate; the actual rate depends on the bank and your CIBIL score. Shall I have the finance team call you with the exact EMI?")
         return Reply("emi", line, "/finance", "Finance")
     line = _pick(en, f"Ji, car loan 20 se zyada banks ke saath ho jaata hai, website ke hisaab se rate {rate:g}% se shuru hota hai, down payment {dp:g}% se, aur tenure 7 saal tak. Kaunse model ki EMI calculate karun?",
                  f"We work with 20+ banks; per the website, rates start at {rate:g}%, down payment from {dp:g}%, and tenure up to 7 years. Which model should I calculate the EMI for?")
@@ -606,7 +743,7 @@ def offers_answer(models: list[str], en: bool) -> Reply:
         if o.get("model_key") not in seen:
             seen.add(o.get("model_key"))
             uniq.append(o)
-    parts = [one(o) for o in uniq[:4]]
+    parts = [one(o) for o in uniq[:5]]       # the amount offers, then a scheme (Hyryder's was cut off at 4: sales QA #7)
     hi = "Website par abhi yeh offers dikh rahe hain, rupees mein: " + ", ".join(p[0] for p in parts) + ", T&C apply."
     eng = "The website currently lists these benefits, in rupees: " + ", ".join(p[1] for p in parts) + ", T&C apply."
     line = _pick(en, hi + " Offer ki validity aur aapke liye exact benefit sales team confirm karegi; main team se call karwa doon?",
@@ -614,8 +751,15 @@ def offers_answer(models: list[str], en: bool) -> Reply:
     return Reply("offers", line, "/offers", "Offers")
 
 
+def _short_area(a: str) -> str:
+    """'Okhla Industrial Estate' -> 'Okhla', 'Shalimar District Centre' -> 'Shalimar' (D20, 2026-12-09)."""
+    return (a or "").replace(" Industrial Estate", "").replace(" District Centre", "")
+
+
 def _dealer(area: str, prefer: str) -> dict | None:
-    ds = [d for d in data().dealers if d["area"] == area]
+    # the U-Trust outlet's area is "Shalimar Bagh" while the showroom's is "Shalimar District Centre": one place (D3)
+    key = (area or "").split()[0].lower() if area else ""
+    ds = [d for d in data().dealers if d["area"] == area or (key == "shalimar" and d["area"].lower().startswith("shalimar"))]
     if not ds:
         return None
     order = {"service": ["Service", "Bodyshop", "Sales", "UsedCars"], "used": ["UsedCars", "Sales", "Service"],
@@ -625,7 +769,10 @@ def _dealer(area: str, prefer: str) -> dict | None:
 
 def _prefer(text: str) -> str:
     low = norm(text)
-    if re.search(r"\b(body\s*shop|bodyshop|denting|painting|accident)\b", low):
+    # U-Trust / used cars first (D3, 2026-12-09: "U-Trust Shalimar se connect karo" got the sales showroom)
+    if re.search(r"\bu-?\s?trust\b|यू\s*-?\s*ट्रस्ट|\bused\s+cars?\b|यूज़्ड|यूज्ड|\bpre-?owned\b|purani\s+(?:gaadi|gadi|car)\s+wal\w*|second\s*-?\s*hand", low, _I):
+        return "used"
+    if re.search(r"\b(body\s*shop|bodyshop|denting|painting|accident)\b|बॉडी\s*शॉप|बॉडीशॉप", low):
         return "body"
     if re.search(r"\b(servic\w*|workshop|repair|service\s+cent\w*)\b|सर्विस|वर्कशॉप", low):
         return "service"
@@ -637,8 +784,8 @@ def _prefer(text: str) -> str:
 def dealer_line(d: dict, en: bool, hours: bool = True) -> str:
     kind = {"Sales": ("showroom", "showroom"), "Service": ("service centre", "service centre"),
             "UsedCars": ("U-Trust used car outlet", "U-Trust used car outlet"), "Bodyshop": ("bodyshop", "bodyshop")}[d["category"]]
-    d = {**d, "address": re.sub(r"\b(No|Rd|St|Opp)\.", r"\1", d.get("address", ""))}
-    hrs = d.get("hours", "").replace("–", "to").replace("AM", "am").replace("PM", "pm")
+    d = {**d, "address": re.sub(r"\b(No|Rd|St|Opp)\.", r"\1", d.get("address", "")), "area": _short_area(d["area"])}
+    hrs = _hours_spoken(d, en)
     if en:
         s = f"Our {d['area']} {kind[1]} is at {d['address']}, {d['city']} {d.get('pincode') or ''}".strip() + "."
         if hours:
@@ -650,6 +797,36 @@ def dealer_line(d: dict, en: bool, hours: bool = True) -> str:
     return s
 
 
+def _hours_spoken(d: dict, en: bool) -> str:
+    h = re.sub(r"\s*\(.*?\)", "", d.get("hours", "") or "")
+    t = [re.sub(r"^0", "", x).replace("AM", "am").replace("PM", "pm") for x in re.findall(r"\d{1,2}:\d{2}\s*[AP]M", h, _I)]
+    if len(t) == 2:
+        return f"{t[0]} to {t[1]}" if en else f"subah {t[0].replace(' am', '')} se shaam {t[1].replace(' pm', '')}"
+    return h
+
+
+SUNDAY_RE = re.compile(r"\b(sunday|sundays|ravivar|itwar|weekend|holiday|chhutti|chutti|weekly\s+off|band\s+rehta|band\s+hota|"
+                       r"saturday|all\s+days|saat\w*\s+din)\b|रविवार|संडे|इतवार|छुट्टी", _I)
+
+
+def dealer_timing_line(dl: dict, text: str, en: bool) -> str:
+    """A direct timing answer for one location (D6, 2026-12-09); Sunday / weekly off only as dealers.json says it: "All
+    days open" is listed for Narela alone, for the rest the site lists no weekly off, so the number is given to confirm."""
+    kind = {"Sales": "showroom", "Service": "service centre", "UsedCars": "U-Trust outlet", "Bodyshop": "bodyshop"}[dl["category"]]
+    a, ph = _short_area(dl["area"]), spoken_phone(dl["phones"][0])
+    line = _pick(en, f"Hamara {a} {kind} {_hours_spoken(dl, False)} tak khula rehta hai.",
+                 f"Our {a} {kind} is open {_hours_spoken(dl, True)}.")
+    if SUNDAY_RE.search(norm(text)):
+        if "all days" in (dl.get("hours") or "").lower():
+            line += _pick(en, " Website ke hisaab se yeh saaton din khula rehta hai.", " Per the website it is open all days.")
+        else:
+            line += _pick(en, f" Website par weekly off ya Sunday ki timing alag se nahi likhi hai, isliye jaane se pehle {ph} par confirm kar lijiye.",
+                          f" The website doesn't list a weekly off or Sunday hours, so please confirm on {ph} before you go.")
+    else:
+        line += _pick(en, f" Phone {ph}.", f" Phone {ph}.")
+    return line
+
+
 def location_answer(text: str, en: bool, timing: bool = False) -> Reply:
     d = data()
     pref = _prefer(text)
@@ -658,17 +835,42 @@ def location_answer(text: str, en: bool, timing: bool = False) -> Reply:
         area, exact = hit
         if exact:
             dl = _dealer(area, pref)
+            # "मोती नगर शोरूम का पता और टाइमिंग": both asked -> the address card (it carries the hours too)
+            if dl and (timing or SUNDAY_RE.search(norm(text))) and not LOC_RE.search(norm(text)):
+                # "Okhla kitne baje khulta hai", "Is Okhla open on Sunday": the timing, not the address card (D6)
+                return Reply("timing", dealer_timing_line(dl, text, en), f"/locations/{dl['slug']}", dl["name"],
+                             actions=connect_actions(dl))
             if dl:
-                return Reply("location", dealer_line(dl, en) + " " + _pick(en, "Aur kuch madad karun, jaise test drive ya service booking?",
-                                                                          "Can I help with a test drive or service booking?"),
-                             f"/locations/{dl['slug']}", dl["name"])
+                # the follow-up offer fits the place, so a bare "haan" starts the right flow (service booking at a
+                # service centre / bodyshop, test drive at a showroom)
+                if dl["category"] in ("Service", "Bodyshop"):
+                    tail = _pick(en, "Kya main yahan ke liye aapki service booking request daal doon?",
+                                 "Shall I put in a service booking request for this centre?")
+                elif dl["category"] == "Sales":
+                    tail = _pick(en, "Kya main yahan aapki test drive book kar doon?", "Shall I book a test drive for you here?")
+                else:
+                    tail = _pick(en, "Aur kuch madad karun?", "Anything else I can help with?")
+                try:
+                    acts = connect_actions(dl)
+                except Exception:  # noqa: BLE001
+                    acts = []
+                return Reply("location", dealer_line(dl, en) + " " + tail, f"/locations/{dl['slug']}", dl["name"],
+                             actions=acts or [])
         else:
             sales, svc = NEAR[area]
             dl = _dealer(svc if pref in ("service", "body") else sales, pref)
             if dl:
-                lead = _pick(en, f"{area.title()} ke sabse paas hamara {dl['area']} wala outlet padega.",
-                             f"Closest to {area.title()} is our {dl['area']} outlet.")
-                return Reply("location", lead + " " + dealer_line(dl, en), f"/locations/{dl['slug']}", dl["name"])
+                # one lead + the address (with phone) + the buttons; 3 sentences so nothing is trimmed (D15)
+                lead = _pick(en, f"{area.title()} ke sabse paas hamara {_short_area(dl['area'])} wala outlet padega.",
+                             f"Closest to {area.title()} is our {_short_area(dl['area'])} outlet.")
+                return Reply("location", lead + " " + _addr_phone_line(dl, en) + " " + _pick(
+                    en, "Neeche WhatsApp, Call aur Map ke button hain.", "The WhatsApp, Call and Map buttons are below."),
+                    f"/locations/{dl['slug']}", dl["name"], actions=connect_actions(dl))
+    if SUNDAY_RE.search(norm(text)) and re.search(r"sunday|ravivar|itwar|weekly|chhutti|chutti|holiday|रविवार|संडे|इतवार|छुट्टी", norm(text), _I):
+        return Reply("timing", _pick(
+            en, "Website par 'All days open' sirf Narela showroom ke liye likha hai; baaki centres ka Sunday ya weekly off website par alag se nahi diya. Kaunsa centre dekh rahe hain, main uska number de deti hoon?",
+            "The website says 'All days open' only for the Narela showroom; it doesn't list Sunday hours or a weekly off for the others. Which centre are you looking at? I'll give you its number."),
+            "/locations", "Our Locations")
     if timing and pref in ("service", "body"):
         return Reply("timing", _pick(
             en, "Hamare service centres Moti Nagar, Azadpur aur Okhla mein subah 8:30 se shaam 7:30 tak khulte hain, Narela subah 9:30 se shaam 7:30 tak. Aap kis area se hain, ya service book kar doon?",
@@ -676,8 +878,9 @@ def location_answer(text: str, en: bool, timing: bool = False) -> Reply:
             "/locations", "Our Locations")
     if timing:
         return Reply("timing", _pick(
-            en, "Hamare showrooms subah 9:30 se shaam 7:30 tak khule rehte hain, Dwarka, Gokalpuri aur Mundka shaam 7 baje tak, aur website ke hisaab se saaton din. Service centres subah 8:30 se shaam 7:30 tak khulte hain. Kis area ka showroom ya service centre dekh rahe hain?",
-            "Our showrooms are open 9:30 am to 7:30 pm, Dwarka, Gokalpuri and Mundka till 7 pm, all days of the week per the website. Service centres open 8:30 am to 7:30 pm. Which area are you looking at?"),
+            # no "saaton din": the site says "All days open" for Narela only (FACTS_CONFLICTS #2, 2026-12-09)
+            en, "Hamare showrooms subah 9:30 se shaam 7:30 tak khule rehte hain, Dwarka, Gokalpuri aur Mundka shaam 7 baje tak. Service centres subah 8:30 se shaam 7:30 tak khulte hain. Kis area ka showroom ya service centre dekh rahe hain?",
+            "Our showrooms are open 9:30 am to 7:30 pm, Dwarka, Gokalpuri and Mundka till 7 pm. Service centres open 8:30 am to 7:30 pm. Which area are you looking at?"),
             "/locations", "Our Locations")
     sales = [x["area"].replace(" Industrial Estate", "").replace(" District Centre", "") for x in d.dealers if x["category"] == "Sales"]
     svc = [x["area"].replace(" Industrial Estate", "") for x in d.dealers if x["category"] == "Service"]
@@ -688,6 +891,198 @@ def location_answer(text: str, en: bool, timing: bool = False) -> Reply:
         line = _pick(en, f"Galaxy Toyota ke Delhi mein {len(sales)} showrooms hain, jaise {', '.join(sales[:6])}, aur service centres {', '.join(svc)} mein. Aap kis area se hain? Sabse paas wala bata deti hoon.",
                      f"Galaxy Toyota has {len(sales)} showrooms in Delhi, such as {', '.join(sales[:6])}, and service centres in {', '.join(svc)}. Which area are you in? I'll tell you the nearest one.")
     return Reply("location", line, "/locations", "Our Locations")
+
+
+# "Shalimar se connect karao", "Okhla wale ko call karo", "Chhatarpur ka WhatsApp do" (owner 2026-12-08): that location's
+# full details from dealers.json + buttons straight to THAT location's number: WhatsApp (pre-filled message), Call, Map.
+CONNECT_RE = re.compile(
+    r"\b(connect\w*|conect\w*|baat\s+(?:karao|karwao|karwa\s+do|kara\s+do|karwa\s+dijiye|kara\s+dijiye|karni|karna|karwani)|"
+    r"call\s+(?:karo|kar\s+do|kar\s+dijiye|karwa\w*|lagao|laga\s+do|laga\s+dijiye|karna|karni)|"
+    r"phone\s+(?:karo|lagao|kar\s+do|laga\s+do|karwa\w*)|whats\s*app\s+(?:karo|kar\s+do|message|msg|pe|par|number)|"
+    r"message\s+(?:karo|kar\s+do|bhejo|bhej\s+do)|contact\s+(?:karao|karwao|karna|karni|number|details?)|"
+    r"milao|mila\s+do|talk\s+to|speak\s+to|put\s+me\s+through|call\s+(?:the|your)|reach\s+(?:the|your)|"
+    # D15 / s34 (2026-12-09): "Rohini wale showroom ka WhatsApp do", "Okhla ka number chahiye service wala"
+    r"number\s+(?:do|de\s+do|dijiye|chahiye|chahie|bata\w*|bhej\w*|share)|(?:ka|ki|ke)\s+(?:number|no\.?|contact)|"
+    r"whats\s*app\s+(?:do|de\s+do|bhej\w*|kar\w*|dijiye)|location\s+(?:bhej\w*|share|whats\s*app)|send\s+(?:me\s+)?(?:the\s+)?(?:number|location))\b"
+    r"|नंबर\s*(?:दो|दे|दीजिए|चाहिए|बता|भेज)|(?:का|की|के)\s*(?:नंबर|number)|कनेक्ट|बात\s*कर(?:ा|वा|नी|ना)|कॉल\s*(?:कर|लगा|करा)|फ़?फोन\s*(?:कर|लगा)|व्हाट्स\s*ऐ?एप", _I)
+# a real AI call from the dealership's calling partner (Rootle): on once its API is configured in .env
+AI_CALL_ON = bool((os.getenv("ROOTLE_API_KEY") or os.getenv("HUMAN_BOT_AI_CALL_KEY") or "").strip())
+
+
+def wants_connect(text: str) -> bool:
+    return bool(CONNECT_RE.search(norm(text)))
+
+
+def connect_actions(dl: dict) -> list[dict]:
+    """WhatsApp (pre-filled), Call and Map buttons for one location's own number."""
+    from urllib.parse import quote  # noqa: PLC0415
+    ph = re.sub(r"\D", "", (dl.get("phones") or [""])[0])[-10:]
+    if len(ph) != 10:
+        return []
+    kind = {"Sales": "showroom", "Service": "service centre", "UsedCars": "U-Trust outlet", "Bodyshop": "bodyshop"}.get(dl["category"], "outlet")
+    area = dl["area"].replace(" Industrial Estate", "").replace(" District Centre", "")
+    msg = quote(f"Namaste, main Galaxy Toyota website se Neha ke through aa raha/rahi hoon. Mujhe {area} {kind} se baat karni hai.")
+    acts = [{"kind": "whatsapp", "label": f"WhatsApp {area} {kind}", "href": f"https://wa.me/91{ph}?text={msg}",
+             "alt": f"https://api.whatsapp.com/send?phone=91{ph}&text={msg}"},
+            {"kind": "call", "label": f"📞 Call Now: {area} {kind}", "href": f"tel:+91{ph}"}]
+    if str(dl.get("map_url") or "").startswith("https://"):
+        acts.append({"kind": "page", "label": f"📍 {area} map", "href": dl["map_url"]})
+    return acts
+
+
+# "Moti Nagar call lagao" / "Okhla se connect kara do" (owner 2026-12-10): a DIRECT phone call to that location. The reply
+# says she is dialling and carries a "dial" action with that location's registered number (dealers.json); the card runs
+# initiate_phone_call on it at once (the phone's dialer opens on the number). No location -> ask which one. Asking for
+# the number / WhatsApp / address, or a call back to the customer, is not a dial.
+CALL_INTENT_RE = re.compile(
+    r"\b(?:call|kol|phone|fone|ring)\s+(?:lagao|laga\s+do|laga\s+dijiye|lagaiye|lagana|lagani|karo|kar\s+do|kar\s+dijiye|kariye|"
+    r"karao|karwao|karwa\s+do|kara\s+do|karwa\s+dijiye|kara\s+dijiye|karna|karni|karwana|karwani|milao|mila\s+do|mila\s+dijiye|"
+    r"connect\w*)\b"
+    r"|\bdial\s+(?:karo|kar\s+do|kijiye|kariye|kar\s+dijiye)\b|\b(?:connect|conect)\w*\b|\bbaat\s+(?:karao|karwao|kara\s+do|karwa\s+do|"
+    r"karwa\s+dijiye|kara\s+dijiye|karni|karna|karwani|karwana)\b|\b(?:milao|mila\s+do|mila\s+dijiye)\b"
+    r"|\b(?:call|phone|ring|dial)\s+(?:the|your|to)\b|\bput\s+me\s+through\b|\b(?:talk|speak)\s+to\b"
+    r"|कॉल\s*(?:लगा|कर|करा|करवा|मिला)|फ़?फोन\s*(?:लगा|कर|करा|मिला)|फ़ोन\s*(?:लगा|कर|करा|मिला)|कनेक्ट|बात\s*(?:करा|करवा)", _I)
+NOT_DIAL_RE = re.compile(
+    r"whats\s*app|व्हाट्स|\b(?:message|msg|sms|number|no\.?|numbr|address|pata|map|location\s+bhej\w*|bhej\w*|send|share)\b"
+    r"|नंबर|नम्बर|पता|मैसेज|भेज|call\s*-?\s*back|callback|\bmujhe\s+(?:call|phone)|\bcall\s+me\b|\bmere\s+(?:number|phone|mobile)\b"
+    r"|मुझे\s*(?:कॉल|फोन|फ़ोन)", _I)
+_KIND_WORD = {"Sales": "showroom", "Service": "service centre", "UsedCars": "U-Trust outlet", "Bodyshop": "bodyshop"}
+
+
+def wants_call(text: str) -> bool:
+    low = norm(text or "")
+    return bool(CALL_INTENT_RE.search(low)) and not NOT_DIAL_RE.search(low)
+
+
+def dial_answer(text: str, en: bool, prev: str = "") -> Reply | None:
+    """A direct call to a location: 'Ji bilkul, main abhi aapke liye Moti Nagar showroom ka number dial kar rahi hoon.' +
+    the dial action. `prev`: the customer's earlier turn that asked for the call (she then asked which location)."""
+    if not (wants_call(text) or (prev and wants_call(prev))):
+        return None
+    hit = find_area(text)
+    pref = _prefer(text) or (_prefer(prev) if prev else None)
+    if not hit and pref == "body":
+        hit = ("Moti Nagar", True)          # there is one bodyshop
+    if not hit and pref == "used":           # and one U-Trust used car outlet
+        u = next((x for x in data().dealers if x["category"] == "UsedCars"), None)
+        if u:
+            hit = (u["area"], True)
+    if not hit:
+        if prev:                             # the follow-up still names no place: let the normal answer run
+            return None
+        if pref == "service":
+            return Reply("connect_which", _pick(
+                en, "Ji, kaunse service centre ko call karun: Moti Nagar, Azadpur, Okhla ya Narela?",
+                "Sure, which service centre should I call: Moti Nagar, Azadpur, Okhla or Narela?"), "/locations", "Our Locations")
+        return Reply("connect_which", _pick(
+            en, "Ji, kaunse showroom ko call karun? Hamare showrooms Moti Nagar, Chattarpur, Dwarka, Lajpat Nagar, Shalimar, Okhla, Narela, Najafgarh, Gokalpuri, Mundka aur Rajapuri mein hain.",
+            "Sure, which showroom should I call? We have showrooms in Moti Nagar, Chattarpur, Dwarka, Lajpat Nagar, Shalimar, Okhla, Narela, Najafgarh, Gokalpuri, Mundka and Rajapuri."),
+            "/locations", "Our Locations")
+    area, exact = hit
+    near = ""
+    if not exact:
+        sales, svc = NEAR[area]
+        tgt = svc if pref in ("service", "body") else sales
+        near = _pick(en, f"{area.title()} ke sabse paas hamara {_short_area(tgt)} wala outlet hai. ",
+                     f"Closest to {area.title()} is our {_short_area(tgt)} outlet. ")
+        area = tgt
+    dl = _dealer(area, pref)
+    if not dl:
+        return None
+    ph = re.sub(r"\D", "", (dl.get("phones") or [""])[0])[-10:]
+    if not re.fullmatch(r"[6-9]\d{9}", ph):
+        return None
+    short, kind = _short_area(dl["area"]), _KIND_WORD.get(dl["category"], "outlet")
+    line = near + _pick(en, f"Ji bilkul, main abhi aapke liye {short} {kind} ka number dial kar rahi hoon.",
+                        f"Sure, I'm dialling our {short} {kind} for you right now.")
+    acts = [{"kind": "dial", "auto": True, "label": f"📞 Call Now: {short} {kind}", "href": f"tel:+91{ph}",
+             "location": dl.get("name", "")}]
+    try:
+        acts += [a for a in connect_actions(dl) if a.get("kind") != "call"]
+    except Exception:  # noqa: BLE001
+        pass
+    return Reply("dial", line, f"/locations/{dl['slug']}", dl["name"], actions=acts)
+
+
+def connect_answer(text: str, en: bool) -> Reply | None:
+    """'X se connect karao / call karo': None unless the turn asks to connect AND names a location (or a nearby area)."""
+    da = dial_answer(text, en)                  # a direct call (owner 2026-12-10): dial it
+    if da:
+        return da
+    if not wants_connect(text):
+        return None
+    hit = find_area(text)
+    pref = _prefer(text)
+    if not hit and pref == "body":
+        hit = ("Moti Nagar", True)          # "body shop ka number": there is one bodyshop (eval sal-183)
+    if not hit:
+        low = norm(text)
+        if not re.search(r"\b(showroom|shoroom|service\s+cent\w*|workshop|branch|outlet|dealer\w*|agency|bodyshop|body\s*shop|u-?\s?trust)\b|शोरूम|सर्विस|एजेंसी|डीलर", low):
+            return None
+        if pref == "service":
+            return Reply("connect_which", _pick(
+                en, "Kaunse service centre se baat karni hai: Moti Nagar, Azadpur, Okhla ya Narela?",
+                "Which service centre would you like: Moti Nagar, Azadpur, Okhla or Narela?"), "/locations", "Our Locations")
+        return Reply("connect_which", _pick(
+            en, "Kis location se connect karun? Hamare showrooms Moti Nagar, Chattarpur, Dwarka, Lajpat Nagar, Shalimar, Okhla, Narela, Najafgarh, Gokalpuri, Mundka aur Rajapuri mein hain, aur service centres Moti Nagar, Azadpur, Okhla aur Narela mein.",
+            "Sure, which location should I connect you to? Our showrooms are in Moti Nagar, Chattarpur, Dwarka, Lajpat Nagar, Shalimar, Okhla, Narela, Najafgarh, Gokalpuri, Mundka and Rajapuri; service centres in Moti Nagar, Azadpur, Okhla and Narela."),
+            "/locations", "Our Locations")
+    area, exact = hit
+    near = ""
+    if not exact:
+        sales, svc = NEAR[area]
+        near = _pick(en, f"{area.title()} ke sabse paas hamara {_short_area(svc if pref in ('service', 'body') else sales)} wala outlet hai. ",
+                     f"Closest to {area.title()} is our {_short_area(svc if pref in ('service', 'body') else sales)} outlet. ")
+        area = svc if pref in ("service", "body") else sales
+    dl = _dealer(area, pref)
+    if not dl:
+        return None
+    acts = connect_actions(dl)
+    # D2 (2026-12-09): the reply is at most 3 sentences (trim_sentences keeps 3), so the button line is ONE closing
+    # sentence and the address card is one sentence with the phone; "near" is the only optional lead
+    if AI_CALL_ON:
+        tail = _pick(en, " Main aapko unse seedha call karwa sakti hoon: apna mobile number bataiye, ya neeche WhatsApp ya Call button dabaiye.",
+                     " I can have them call you right away: tell me your mobile number, or tap WhatsApp or Call below.")
+    else:
+        tail = _pick(en, " Neeche WhatsApp aur Call ke button se abhi seedha baat kar sakte hain; direct AI call ki suvidha AI-calling API milne ke baad hi chalu hogi.",
+                     " Tap the WhatsApp or Call button below to reach them now; a direct AI call works only once the AI-calling API is set up.")
+    return Reply("connect", near + _addr_phone_line(dl, en) + tail, f"/locations/{dl['slug']}", dl["name"], actions=acts)
+
+
+def _addr_phone_line(dl: dict, en: bool) -> str:
+    """One sentence: that location's kind, address and phone ("Hamara Okhla showroom ... par hai, phone 83739 16483.")."""
+    kind = {"Sales": ("showroom", "showroom"), "Service": ("service centre", "service centre"),
+            "UsedCars": ("U-Trust used car outlet", "U-Trust used car outlet"), "Bodyshop": ("bodyshop", "bodyshop")}[dl["category"]]
+    addr = re.sub(r"\b(No|Rd|St|Opp)\.", r"\1", dl.get("address", "")).strip().rstrip(",")
+    place = f"{addr}, {dl.get('city', '')} {dl.get('pincode') or ''}".strip()
+    ph = spoken_phone(dl["phones"][0])
+    return _pick(en, f"Hamara {_short_area(dl['area'])} {kind[0]} {place} par hai, phone {ph}.",
+                 f"Our {_short_area(dl['area'])} {kind[1]} is at {place}, phone {ph}.")
+
+
+def _insurance_local(text: str, en: bool) -> Reply | None:
+    """Insurance asked about at a place ("Okhla mein insurance renewal", "Moti Nagar mein claim kahan hota hai"): the
+    location-wise insurance knowledge base (llm/toyota_insurance_kb.py, galaxytoyota.in facts) with that location's
+    WhatsApp / Call buttons. Without a place the existing insurance_answer (and its callback flow) answers."""
+    if not find_area(text):
+        return None
+    try:
+        from llm import toyota_insurance_kb as _ik  # noqa: PLC0415  (imports this module: lazy, no cycle)
+        return _ik.insurance_kb_answer(text, en)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _service_local(text: str, en: bool) -> Reply | None:
+    """Service asked about at a place ("Okhla mein service hoti hai?", "Mayapuri bodyshop kahan hai"): the
+    location-wise service knowledge base (llm/toyota_service_kb.py) with that location's WhatsApp / Call buttons."""
+    if not find_area(text):
+        return None
+    try:
+        from llm import toyota_service_kb as _sk  # noqa: PLC0415  (imports this module: lazy, no cycle)
+        return _sk.service_location_answer(text, en)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def contact_answer(en: bool) -> Reply:
@@ -732,6 +1127,63 @@ def insurance_type(text: str) -> str:
     return ""
 
 
+# insurance questions with their own answer (service+insurance QA 2026-12-09 #7), from data/structured/insurance_kb.json
+# facts only: no NCB percentages, premiums, insurer names, settlement times or approval promises (its do_not_say)
+_INS_TOPICS = [
+    ("theft", r"\b(chori|chor[iy]|stolen|theft|chura)\b|चोरी"),
+    ("water", r"\b(paani|pani|water|flood|baarish|barish)\b.{0,30}\b(engine|ingine|gaadi|car)\b|\bengine\b.{0,20}\b(paani|pani|water)\b|पानी"),
+    ("ncb_transfer", r"\bncb\b.{0,30}\b(transfer|shift|nayi\s+gaadi|new\s+car|dusri\s+gaadi)\b|\b(transfer|shift)\b.{0,20}\bncb\b"),
+    ("ncb", r"\bncb\b|no\s*-?\s*claim\s+bonus|एनसीबी"),
+    ("claim_status", r"\b(surveyor|claim\s+(?:status|pass|approve\w*|reject\w*|delay|late|kab|atak\w*)|claim\s+\w+\s+(?:pass|approve\w*|reject\w*|nahi\s+ho)|"
+                     r"approval\s+(?:nahi|kab|pending)|(?:pass|approve)\s+nahi\s+ho\w*)\b|सर्वेयर"),
+    ("small_claim", r"\b(chhot\w*|chot\w*|small|minor|halk\w*)\s+(?:sa\s+)?(?:dent|scratch|kaam|nuksan|damage)\b.{0,40}\bclaim\b|\bclaim\s+(?:karun|karu|karoon|karna\s+chahiye)\s+(?:ya|or)\s+(?:nahi|not)"),
+    ("hike", r"\b(premium|renewal)\b.{0,25}\b(badh\w*|zyada|jyada|increase\w*|hike|mehenga|mehnga)\b"),
+    ("zero_dep", r"\bzero\s*-?\s*dep\w*|nil\s+dep\w*|ज़ीरो\s*डेप|जीरो\s*डेप"),
+    ("addons", r"\b(add\s*-?\s*ons?|return\s+to\s+invoice|engine\s+protect\w*|key\s+replacement|consumables?)\b"),
+    ("two_wheeler", r"\b(bike|scooty|scooter|two\s*-?\s*wheeler|motorcycle)\b.{0,20}\binsurance\b|\binsurance\b.{0,20}\b(bike|scooty|scooter|two\s*-?\s*wheeler)\b"),
+    ("policy_copy", r"\bpolicy\s+(?:copy|document|pdf)\b.{0,20}\b(chahiye|bhej\w*|nahi\s+mil\w*|mil\w*)\b|\bpayment\s+link\b"),
+]
+_INS_TOPIC_RES = [(k, re.compile(rx, _I)) for k, rx in _INS_TOPICS]
+
+
+def insurance_topic_answer(text: str, low: str, en: bool) -> Reply | None:
+    hit = next((k for k, rx in _INS_TOPIC_RES if rx.search(low)), None)
+    if not hit:
+        return None
+    # the water / theft words need an insurance or damage cue, so "paani ki bottle" is not a claim
+    if hit in ("water", "theft") and not re.search(r"\b(insurance|claim|policy|engine|gaadi|car|damage|nuksan)\b|इंश्योरेंस|क्लेम|गाड़ी|इंजन", low, _I):
+        return None
+    dl = _dealer("Moti Nagar", "body")
+    ph = spoken_phone(dl["phones"][0]) if dl else "96431 01006"
+    L = {
+        "theft": ("Gaadi chori hone par turant police mein FIR karaiye aur insurance company ko inform kijiye; documents jama karne par comprehensive policy mein IDV ka claim hota hai. Main insurance desk se aapko callback karwa doon?",
+                  "If the car is stolen, file an FIR with the police at once and inform the insurer; with the documents, a comprehensive policy pays the IDV. Shall I get the insurance desk to call you?"),
+        "water": ("Engine mein paani jaane se hua nuksaan Engine Protector add-on se cover hota hai, agar woh policy mein liya hai. Claim Moti Nagar bodyshop par hota hai, phone " + ph + "; neeche Call aur WhatsApp ke button hain.",
+                  "Engine damage from water is covered by the Engine Protector add-on, if your policy has it. The claim is done at the Moti Nagar bodyshop, phone " + ph + "; the Call and WhatsApp buttons are below."),
+        "ncb_transfer": ("Kitna NCB aage carry hoga, yeh insurer ke rules se tay hota hai; aapki pichhli policy dekh kar insurance desk batati hai. Main callback book kar doon?",
+                         "How much NCB carries over is decided by the insurer's rules; the insurance desk checks your previous policy. Shall I book a callback?"),
+        "ncb": ("NCB yaani No Claim Bonus: jis saal koi claim nahi hota, renewal premium par discount milta hai; kitna, yeh insurer ke quote mein aata hai. Pichhli policy ki copy dene par insurance desk NCB ke saath quote banati hai. Renewal quote ke liye callback book kar doon?",
+                "NCB, the No Claim Bonus, is a discount on the renewal premium for a claim-free year; the amount comes in the insurer's quote. With your previous policy copy the insurance desk quotes with the NCB. Shall I book a callback for a renewal quote?"),
+        "claim_status": ("Claim ka status main yahan se nahi dekh sakti. Surveyor insurance company bhejti hai, aur hamare Moti Nagar bodyshop ka advisor claim ka follow-up karta hai, phone " + ph + ". Neeche Call aur WhatsApp ke button hain.",
+                         "I can't see claim status from here. The insurer sends the surveyor, and our Moti Nagar bodyshop advisor follows up the claim, phone " + ph + ". The Call and WhatsApp buttons are below."),
+        "small_claim": ("Chhote kaam par claim karne se agle renewal ka NCB discount chala jaata hai, isliye pehle bodyshop se estimate le lijiye, phir claim ya cash decide kijiye. Moti Nagar bodyshop ka phone " + ph + "; neeche buttons hain.",
+                        "A claim for a small job costs you the next renewal's NCB discount, so get the bodyshop's estimate first, then decide claim or cash. Moti Nagar bodyshop: " + ph + "; the buttons are below."),
+        "hike": ("Renewal premium gaadi ki IDV, NCB aur add-ons par depend karta hai; pichhle saal claim hua ho toh NCB ka discount nahi milta. Exact wajah insurance desk quote ke saath batati hai; callback book kar doon?",
+                 "The renewal premium depends on the IDV, NCB and add-ons; after a claim year the NCB discount is lost. The insurance desk explains the exact reason with the quote; shall I book a callback?"),
+        "zero_dep": ("Zero Depreciation add-on mein claim par eligible parts ki depreciation nahi kat-ti, isliye jeb se kam lagta hai; website ke hisaab se yeh 10 saal tak, plan aur policy terms ke saath milta hai. Quote ke liye callback book kar doon?",
+                     "With the Zero Depreciation add-on, depreciation on eligible parts isn't deducted in a claim, so you pay less; per the website it's available up to 10 years, subject to plan and policy terms. Shall I book a callback for a quote?"),
+        "addons": ("Website par yeh add-ons hain: Zero Depreciation, Return to Invoice, Engine Protector, Key Replacement, Roadside Assist aur Consumables Cover, sab plan aur insurer terms ke hisaab se. Quote ke liye callback book kar doon?",
+                   "The website lists Zero Depreciation, Return to Invoice, Engine Protector, Key Replacement, Roadside Assist and Consumables Cover, subject to plan and insurer terms. Shall I book a callback for a quote?"),
+        "two_wheeler": ("Website par Galaxy Toyota sirf Toyota cars ka insurance karti hai, bike ya scooter ka nahi. Aapki Toyota ki policy mein madad karun?",
+                        "Galaxy Toyota's website covers insurance for Toyota cars only, not two-wheelers. Can I help with your Toyota's policy?"),
+        "policy_copy": ("Policy ki copy aur payment link insurance desk bhejti hai; main yahan se policy records nahi dekh sakti. Insurance desk se callback karwa doon?",
+                        "The insurance desk sends the policy copy and payment link; I can't see policy records from here. Shall I get the insurance desk to call you?"),
+    }[hit]
+    if hit in ("water", "claim_status", "small_claim") and dl:
+        return Reply("insurance_" + hit, _pick(en, *L), f"/locations/{dl['slug']}", dl["name"], actions=connect_actions(dl))
+    return Reply("insurance_" + hit, _pick(en, *L), "/insurance", "Insurance")
+
+
 def insurance_answer(text: str, en: bool) -> Reply:
     """What Galaxy Toyota's insurance desk does (GT calls, calls_work/TOP_INTENTS.md insurance section): renewal
     quotations, new policies with several insurers, accident claims at the Moti Nagar bodyshop (surveyor, cashless with
@@ -740,11 +1192,12 @@ def insurance_answer(text: str, en: bool) -> Reply:
     low = norm(text)
     t = insurance_type(text)
     if DOCS_RE.search(low):
-        line = _pick(en, "Insurance renewal ke liye pichhli policy ki copy aur gaadi ki RC chahiye, aur claim ke liye policy, RC aur driving license. Nayi gaadi ki policy on-road ke saath hi ho jaati hai. Main insurance desk se callback book kar doon?",
-                     "For a renewal we need the previous policy copy and the RC; for a claim the policy, RC and driving licence. A new car's policy is done with the on-road paperwork. Shall I book a callback from the insurance desk?")
+        line = _pick(en, "Policy ke liye gaadi ki RC, ID aur address proof, aur pichhli policy ki details chahiye. Claim mein insurer jo maange, jaise police report ya repair estimate, aur chori ho toh FIR. Main insurance desk se callback book kar doon?",
+                     "For a policy we need the car's RC, ID and address proof, and the previous policy details. For a claim, whatever the insurer asks for, such as a police report or repair estimate, and an FIR for theft. Shall I book a callback from the insurance desk?")
     elif INSURER_RE.search(low) and t != "claim":
-        line = _pick(en, "Ji, hamari insurance desk kai insurance companies ke saath kaam karti hai, jaise ICICI, HDFC aur Go Digit, toh aapki abhi wali company ke saath renewal bhi ho jaata hai aur doosri company ka quote bhi mil jaata hai. Main renewal quote ke liye callback book kar doon?",
-                     "Our insurance desk works with several insurers such as ICICI, HDFC and Go Digit, so we can renew with your current company or quote another. Shall I book a callback for a renewal quote?")
+        # 2026-12-09 owner rule: the insurer names (from call notes) are unconfirmed, so none is named or ruled out
+        line = _pick(en, "Hamari insurance desk kai insurance companies ke saath kaam karti hai; aapki company ke saath renewal hoga ya nahi, aur doosri companies ka quote, dono insurance desk confirm karti hai. Main renewal quote ke liye callback book kar doon?",
+                     "Our insurance desk works with several insurers; whether your company can renew here, and quotes from others, the insurance desk confirms. Shall I book a callback for a renewal quote?")
     elif t == "claim":
         line = _pick(en, "Ji, insurance claim mein hum poori madad karte hain. Gaadi hamare Moti Nagar bodyshop par laiye; insurance company ko intimate karke surveyor inspection karta hai, aur tie-up insurers ke saath cashless repair ho jaata hai, bodyshop advisor sab coordinate karte hain. Main bodyshop advisor ka callback book kar doon?",
                      "Yes, we handle insurance claims end to end. Bring the car to our Moti Nagar bodyshop; the insurer is intimated, a surveyor inspects it, and with our tie-up insurers the repair is cashless, coordinated by the bodyshop advisor. Shall I book a callback from the bodyshop advisor?")
@@ -755,8 +1208,8 @@ def insurance_answer(text: str, en: bool) -> Reply:
         line = _pick(en, "Ji, insurance renewal hum karwa dete hain. Pichhli policy ki copy aur claim status share kar dijiye, hamari insurance desk alag-alag insurers ka quotation WhatsApp par bhej degi. Main renewal quote ke liye callback book kar doon?",
                      "Yes, we do insurance renewals. Share your previous policy copy and claim status, and our insurance desk will WhatsApp you quotations from several insurers. Shall I book a callback for the renewal quote?")
     elif t == "new":
-        line = _pick(en, "Ji, nayi policy bhi hum karwa dete hain: nayi Toyota ke saath Toyota Protect insurance on-road price mein judta hai, aur purani gaadi ke liye insurance desk alag-alag insurers ka quote deti hai. Main insurance desk se callback book kar doon?",
-                     "Yes, we do new policies too: a new Toyota comes with Toyota Protect insurance in the on-road price, and for an existing car the insurance desk quotes several insurers. Shall I book a callback from the insurance desk?")
+        line = _pick(en, "Nayi policy bhi hum karwa dete hain: Galaxy Toyota ka insurance Toyota Protect hai, cashless claims aur genuine parts ke saath, aur quote insurance desk deti hai. Main insurance desk se callback book kar doon?",
+                     "We do new policies too: Galaxy Toyota's insurance is Toyota Protect, with cashless claims and genuine parts, and the insurance desk gives the quote. Shall I book a callback from the insurance desk?")
     else:
         line = _pick(en, "Ji, Galaxy Toyota mein insurance ka poora kaam hota hai: purani policy ka renewal, nayi policy, aur accident claim hamare Moti Nagar bodyshop par cashless. Aapko renewal karwana hai, nayi policy chahiye, ya claim karna hai?",
                      "Yes, Galaxy Toyota handles insurance end to end: renewals, new policies, and cashless accident claims at our Moti Nagar bodyshop. Do you need a renewal, a new policy, or a claim?")
@@ -770,12 +1223,52 @@ def exchange_answer(en: bool) -> Reply:
         "/u-trust", "Toyota U-Trust")
 
 
+def _fuel_names(m: dict) -> list[str]:
+    """Fuel words to speak: "CNG" in capitals (the TTS read the data's "cng" as a word, 2026-12-10)."""
+    return ["CNG" if f == "cng" else f for f in (m.get("fuel_types") or [])]
+
+
 def lineup_answer(en: bool) -> Reply:
     names = [short_name(m["model_key"]) for m in data().models]
     return Reply("lineup", _pick(
         en, f"Galaxy Toyota mein {len(names)} models hain: {', '.join(names[:-1])} aur {names[-1]}. Aapka budget aur family size bata dijiye, main do sahi options suggest karti hoon.",
         f"Galaxy Toyota has {len(names)} models: {', '.join(names[:-1])} and {names[-1]}. Tell me your budget and family size and I'll suggest two good options."),
         "/", "Home")
+
+
+# "CNG mein kaun kaun si gaadi aati hai" (owner 2026-12-10: got all 13 models): the models of that fuel, from models.json
+FUEL_PICK = [("cng", r"\bcng\b|सीएनजी", "CNG"), ("hybrid", r"\bhybrid\b|हाइब्रिड", "hybrid"),
+             ("diesel", r"\bdiesel\b|डीजल|डीज़ल", "diesel"), ("electric", r"\b(?:electric|ev)\b|इलेक्ट्रिक", "electric"),
+             ("petrol", r"\bpetrol\b|पेट्रोल", "petrol")]
+# a "which cars" ask: "kaun si", "which", "kya kya", "list", "options", "aati hai", "wali gaadi batao"
+CARS_ASK_RE = re.compile(r"\b(kaun\w*|kon\w*|which|kya\s+kya|options?|available|list|aati|aate|milti|milte|"
+                         r"(?:wali|wala|wale)\s+(?:cars?|gaadi\w*|gadi\w*|models?))\b|कौन|आती|आते|मिलती|वाली\s*(?:गाड़ी|गाडी|कार)", _I)
+# "hybrid car city mein kaisi chalti hai", "CNG ka fayda": a question about the fuel itself, not the list
+FUEL_ABOUT_RE = re.compile(r"\b(kaisi|kaisa|kaise|how|fayda|faida|benefit\w*|better|achhi|achi|accha|acha|kyu|kyon|why|"
+                           r"nuksaan|problem|safe|vs|ya\s+petrol|ya\s+diesel|difference|farak|fark)\b|कैसी|कैसा|फायदा|फ़ायदा", _I)
+
+
+def fuel_lineup_answer(text: str, low: str, models: list[str], en: bool) -> Reply | None:
+    short = len(re.findall(r"[\wऀ-ॿ]+", text or "")) <= 3            # "CNG cars", "CNG gaadi?"
+    if models or FUEL_ABOUT_RE.search(low) or not (short or CARS_ASK_RE.search(low) or LINEUP_RE.search(low)):
+        return None
+    hit = [(k, word) for k, rx, word in FUEL_PICK if re.search(rx, low, _I) or re.search(rx, text or "", _I)]
+    if len(hit) != 1:
+        return None
+    k, word = hit[0]
+    ks = [m["model_key"] for m in data().models if k in (m.get("fuel_types") or [])]
+    if not ks:
+        return Reply("fuel_lineup", _pick(en, f"Abhi Galaxy Toyota mein koi {word} model nahi hai. Petrol, diesel ya hybrid mein dikhaun?",
+                                          f"We have no {word} model right now. Shall I suggest a petrol, diesel or hybrid one?"),
+                     "/toyota-cars", "Toyota cars")
+    names = [short_name(x) for x in ks]
+    lst = names[0] if len(names) == 1 else ", ".join(names[:-1]) + _pick(en, " aur ", " and ") + names[-1]
+    cheap = min(ks, key=lambda x: data().range_of(x)[0])
+    lo = data().range_of(cheap)[0]
+    return Reply("fuel_lineup", _pick(
+        en, f"{word} mein {len(ks)} {'gaadi aati hai' if len(ks) == 1 else 'gaadiyan aati hain'}: {lst}. Sabse kifayati {short_name(cheap)} hai, {rupees(lo, en)} ex-showroom Delhi se. Kaunsi gaadi ki details chahiye?",
+        f"{len(ks)} {'model comes' if len(ks) == 1 else 'models come'} in {word}: {lst}. The most affordable is the {short_name(cheap)}, from {rupees(lo, en)} ex-showroom Delhi. Which one shall I tell you about?"),
+        f"/vehicle/{ks[0]}" if len(ks) == 1 else "/toyota-cars", "Toyota cars")
 
 
 def budget_range_answer(lo_l: float, hi_l: float, en: bool) -> Reply | None:
@@ -791,9 +1284,9 @@ def budget_range_answer(lo_l: float, hi_l: float, en: bool) -> Reply | None:
     fit.sort()
     if not fit:
         return budget_answer(max(lo_l, hi_l), en)
-    parts = [_pick(en, f"{short_name(k)} {rupees(p, en)} se", f"the {short_name(k)} from {rupees(p, en)}") for p, k in fit[:3]]
+    parts = [_pick(en, f"{short_name(k)} ka {rupees(p, en)} wala variant", f"the {short_name(k)} variant at {rupees(p, en)}") for p, k in fit[:3]]
     band = f"{money(int(lo))} se {money(int(hi))}" if not en else f"{money(int(lo))} to {money(int(hi))}"
-    return Reply("budget", _pick(en, f"{band} ke budget mein ex-showroom ke hisaab se " + ", ".join(parts) + " milti hai. Family ke liye chahiye ya daily drive ke liye?",
+    return Reply("budget", _pick(en, f"{band} ke budget mein ex-showroom ke hisaab se " + ", ".join(parts) + " milte hain. Family ke liye chahiye ya daily drive ke liye?",
                                  f"In the {band} range, ex-showroom: " + ", ".join(parts) + ". Is it for the family or daily driving?"),
                  "/price-list", "Price List")
 
@@ -813,6 +1306,9 @@ def budget_answer(lakhs: float, en: bool) -> Reply | None:
                  "/price-list", "Price List")
 
 
+MILEAGE_UNVERIFIED = {"hycross"}     # owner to confirm the figure in models.json before it is spoken
+
+
 def model_facts(text: str, k: str, en: bool) -> Reply:
     m = data().by_key[k]
     low = norm(text)
@@ -822,6 +1318,11 @@ def model_facts(text: str, k: str, en: bool) -> Reply:
         if "electric" in (m.get("fuel_types") or []):
             body = _pick(en, f"{nm} electric hai, aur iski certified range ek full charge par {mil} hai.",
                          f"The {nm} is electric, with a certified range of {mil} on a full charge.")
+        elif k in MILEAGE_UNVERIFIED or (re.search(r"\bhybrid\b|हाइब्रिड", low, _I) and "hybrid" not in mil.lower()):
+            # never the petrol figure for a hybrid ask; Hycross's 22.16 km/l (a CVT petrol figure) is held for the
+            # owner's check (sales QA #20, S2S hand-over 2026-12-09)
+            body = _pick(en, f"{nm} ki {'hybrid ' if re.search(r'hybrid|हाइब्रिड', low, _I) else ''}mileage ka verified figure mere data mein listed nahi hai; sales team exact figure bata degi.",
+                         f"The {nm}'s {'hybrid ' if re.search(r'hybrid|हाइब्रिड', low, _I) else ''}mileage isn't listed in my verified data; the sales team will give you the exact figure.")
         else:
             body = _pick(en, f"{nm} ki company-certified mileage {mil} hai.", f"The {nm}'s certified mileage is {mil}.")
     elif SEAT_RE.search(low):
@@ -839,18 +1340,18 @@ def model_facts(text: str, k: str, en: bool) -> Reply:
     elif TRANS_RE.search(low):
         body = _pick(en, f"{nm} ke gearbox options: {spoken_spec(m.get('transmission_text'))}.", f"The {nm} gearbox options: {spoken_spec(m.get('transmission_text'))}.")
     elif FUEL_RE.search(low):
-        fuels = ", ".join(m.get("fuel_types") or [])
+        fuels = ", ".join(_fuel_names(m))
         body = _pick(en, f"{nm} {fuels} mein aati hai.", f"The {nm} comes in {fuels}.")
     else:
         lo, hi = data().range_of(k)
-        fuels = " aur ".join(m.get("fuel_types") or []) if not en else " and ".join(m.get("fuel_types") or [])
+        fuels = " aur ".join(_fuel_names(m)) if not en else " and ".join(_fuel_names(m))
         body = _pick(en, f"{m['name']} ek {m.get('seating_capacity')}-seater {m.get('body_type')} hai, {fuels} mein, aur iski ex-showroom Delhi price {rupees(lo, en)} se shuru hoti hai.",
                      f"The {m['name']} is a {m.get('seating_capacity')}-seater {m.get('body_type')} in {fuels}, starting at {rupees(lo, en)} ex-showroom Delhi.")
     return Reply("model", body + " " + _pick(en, "Test drive book karun?", "Shall I book a test drive?"), f"/vehicle/{k}", m["name"])
 
 
-DURATION_RE = re.compile(r"\b(kitni\s+der|kitna\s+time|kitne\s+(?:ghante|ghanton)|how\s+long|time\s+lag\w*|kab\s+tak\s+(?:ho|ready|tayyar|milegi\s+gaadi\s+wapas))\b|"
-                         r"कितनी\s*देर|कितना\s*टाइम|कितने\s*घंटे", _I)
+DURATION_RE = re.compile(r"\b(kitni\s+der|kitna\s+time|kitne\s+(?:ghante|ghanton|din|dino)|how\s+long|how\s+many\s+days|time\s+lag\w*|kab\s+tak\s+(?:ho|ready|tayyar|milegi\s+gaadi\s+wapas))\b|"
+                         r"कितनी\s*देर|कितना\s*(?:टाइम|time)|कितने\s*घंटे|(?:time|टाइम)\s*(?:लगेगा|लगता|लगेगी|लग\s*जा)", _I)
 # brochure asks (owner 2026-12-04): the word in its spellings, or "send me the details / specs / price list / photos"
 BROCHURE_RE = re.compile(r"\b(bro?ch?u?r\w*|brou?ch\w*|bros+h?[aeiou]r\w*|broc+h?ar\w*|catalou?g\w*|katalog\w*|cat(?:a|e)log\w*|"
                          r"spec\s*-?\s*sheets?)\b|ब्रोशर|ब्रोचर|ब्रॉशर|ब्रोशर|कैटलॉग|कैटलाग|कॅटलॉग", _I)
@@ -948,7 +1449,7 @@ def brochure_answer(models: list[str], en: bool, phone_known: bool = False) -> R
     """The brochure: the dealer's WhatsApp click-to-chat button (its automation replies with the brochure), the PDF
     link, and the offer to send it to the customer's own WhatsApp after they give (and confirm) their number."""
     if not models:
-        return Reply("brochure_which", _pick(en, "Ji zaroor! Kaunse model ka brochure chahiye, jaise Fortuner, Innova Hycross ya Hyryder? "
+        return Reply("brochure_which", _pick(en, "Kaunse model ka brochure chahiye, jaise Fortuner, Innova Hycross ya Hyryder? "
                                                  "Sab models ke brochures Brochure page par bhi hain, maine screen par khol diya hai.",
                                              "Sure! Which model's brochure would you like, for example the Fortuner, Innova Hycross or Hyryder? "
                                              "All the brochures are also on the Brochure page, which I've opened for you."),
@@ -965,7 +1466,7 @@ def brochure_answer(models: list[str], en: bool, phone_known: bool = False) -> R
         ask_hi = " Ya apna WhatsApp number bata dijiye, team aapke WhatsApp par bhej degi."
         ask_en = " Or share your WhatsApp number and the team will send it to your WhatsApp."
     if brochure_pdf(k):
-        hi = (f"Ji zaroor! {nm} ka brochure screen par 'WhatsApp par brochure paayein' button dabate hi Galaxy Toyota ke "
+        hi = (f"{nm} ka brochure screen par 'WhatsApp par brochure paayein' button dabate hi Galaxy Toyota ke "
               f"WhatsApp se aa jaayega, aur PDF download ka link bhi wahin hai.{ask_hi}")
         eng = (f"Sure! Tap 'WhatsApp par brochure paayein' on the screen and Galaxy Toyota's WhatsApp sends you the {nm} "
                f"brochure; the PDF download link is right there too.{ask_en}")
@@ -985,9 +1486,20 @@ DOCS_RE = re.compile(r"\b(documents?|docs|kagaz\w*|kaagaz\w*|papers?|paperwork|k
 
 def docs_answer(text: str, en: bool) -> Reply:
     """The finance page's document list (car loan); for a test drive only the driving licence."""
-    if TD_RE.search(norm(text)):
+    low = norm(text)
+    if TD_RE.search(low):
         return Reply("docs", _pick(en, "Test drive ke liye bas apna original driving license saath laiyega. Kaunse model ki test drive book karun?",
                                    "For a test drive just bring your original driving licence. Which model shall I book?"), "/book-test-drive", "Book Test Drive")
+    # "aadhaar card mera UP ka hai": registration with another state's address (eval sal-203/204), not the loan list
+    if re.search(r"\b(aadhaa?r|adhar|address\s+proof)\b|आधार", low, _I) and (OUTSIDE_RE.search(low) or re.search(r"\b(delhi|dilli)\s+ka\b|दिल्ली\s*का", low, _I)):
+        return Reply("docs", _pick(en, "Doosre state ke address par Delhi mein gaadi ka registration ho sakta hai ya nahi, aur kaunsa address proof chahiye, yeh RTO ke rules se sales team confirm karti hai. Main sales team se call karwa doon?",
+                                   "Whether a car can be registered in Delhi on another state's address, and which address proof is needed, the sales team confirms from the RTO rules. Shall I have the sales team call you?"),
+                     "/contact", "Contact Us")
+    # a bare "document" with no loan word: which documents (eval ser-314, sal-205), not the car-loan list
+    if not EMI_RE.search(low) and not re.search(r"\b(loan|finance|bank)\b|लोन|फ़ाइनेंस|फाइनेंस", low, _I):
+        return Reply("docs", _pick(en, "Kis cheez ke documents chahiye: car loan, insurance, gaadi ka registration, ya service? Bataiye, main wahi list batati hoon.",
+                                   "Documents for what: a car loan, insurance, registration, or a service? Tell me and I'll give that list."),
+                     "/contact", "Contact Us")
     return Reply("docs", _pick(
         en, "Car loan ke documents: ID proof jaise Aadhaar, passport ya driving license, address proof, income proof yaani salary slips, ITR ya bank statement, do passport size photos aur gaadi ka quotation chahiye. Self-employed ho toh pichhle 2 saal ki ITR aur business proof bhi. Main finance team se call karwa doon?",
         "For a car loan you need ID proof such as Aadhaar, passport or driving licence, address proof, income proof like salary slips, ITR or bank statements, two passport-size photos and the vehicle quotation. If self-employed, the last 2 years' ITR and business proof too. Shall I have the finance team call you?"),
@@ -1049,7 +1561,10 @@ def feature_answer(text: str, models: list[str], en: bool) -> Reply | None:
 # car" to the model (1-4.5 s, sometimes the offline line). These answer in ~10 ms from data/structured (specifications,
 # variants, pricing, models) and the model's own website page (features); a figure the data does not hold is said to be
 # not listed, never guessed.
-VARIANTS_RE = re.compile(r"\b(variants?|varients?|veriants?|variyant\w*|varient\w*|trims?|grades?|versions?)\b|वेरिएंट|वैरिएंट|वेरियंट", _I)
+VARIANTS_RE = re.compile(r"\b(variants?|varients?|veriants?|variyant\w*|varient\w*|trims?|grades?|versions?|"
+                         # "Glanza ka model kaun sa hai" (owner 2026-12-10: got nothing): with a car named, its variants
+                         r"models?\s+(?:kaun|kon|konsa|kaunsa|kaunse|konse|which)\w*|(?:kaun|kon)\s*(?:sa|se|si)\s+models?)\b"
+                         r"|वेरिएंट|वैरिएंट|वेरियंट|मॉडल\s*कौन|कौन\s*(?:सा|से)\s*मॉडल", _I)
 TOP_RE = re.compile(r"\b(top\s*-?\s*(?:model|variant|end|wala|wali|ka|ki)|top|highest|fully\s+loaded|sabse\s+(?:mehenga|mehnga|mehngi|mahenga|upar\s+wala|top))\b|टॉप", _I)
 BASE_RE = re.compile(r"\b(base\s*-?\s*(?:model|variant|wala|wali|ka|ki)?|lowest|entry\s*-?\s*(?:level|model)|sabse\s+(?:sasta|sasti|neeche\s+wala))\b|बेस", _I)
 # (key, spoken forms, labels in specifications.json, Hinglish name, its genitive, English name)
@@ -1213,7 +1728,7 @@ def metres_in(t: str) -> str:
 def _model_line(k: str, en: bool) -> str:
     """'Fortuner 7-seater SUV hai, diesel aur petrol mein' (the body-and-seats sentence a missing figure leans on)."""
     m = data().by_key[k]
-    fu = _names_list(list(m.get("fuel_types") or []), en)
+    fu = _names_list(list(_fuel_names(m)), en)
     return _pick(en, f"Waise {short_name(k)} {m.get('seating_capacity')}-seater {m.get('body_type')} hai, {fu} mein.",
                  f"For reference, the {short_name(k)} is a {m.get('seating_capacity')}-seater {m.get('body_type')} in {fu}.")
 
@@ -1414,7 +1929,7 @@ def compare_answer(keys: list[str], en: bool) -> Reply:
         m = d.by_key[k]
         lo, hi_ = d.range_of(k)
         rng = (rupees(lo, en) if lo == hi_ else _pick(en, f"{money(lo)} se {rupees(hi_, en)}", f"{money(lo)} to {rupees(hi_, en)}"))
-        fu_hi, fu_en = " aur ".join(m.get("fuel_types") or []), " and ".join(m.get("fuel_types") or [])
+        fu_hi, fu_en = " aur ".join(_fuel_names(m)), " and ".join(_fuel_names(m))
         gb = _gearbox_short(k, en)
         mil = best_mileage(k)[1]
         parts_hi.append(f"{short_name(k)} {rng}, {m.get('seating_capacity')}-seater {m.get('body_type')}, {fu_hi}"
@@ -1476,7 +1991,7 @@ def reco_answer(text: str, en: bool) -> Reply:
         pick = [k for k in by_price if fits(k)]
         head_hi, head_en = "Kam budget mein sabse kifayati", "The most affordable"
     if not use and cap is None:
-        return Reply("reco_ask", _pick(en, "Zaroor, main sahi gaadi suggest karti hoon. Bataiye, family ke liye chahiye, city ki daily drive ke liye ya highway ke liye, aur budget lagbhag kitna hai?",
+        return Reply("reco_ask", _pick(en, "Main sahi gaadi suggest karti hoon. Bataiye, family ke liye chahiye, city ki daily drive ke liye ya highway ke liye, aur budget lagbhag kitna hai?",
                                        "Sure, I'll suggest the right car. Is it for the family, daily city driving or the highway, and what's your rough budget?"),
                      "/price-list", "Price List")
     if not pick:
@@ -1584,16 +2099,278 @@ def prompt_facts(s=None, text: str = "") -> str:
     return "\n".join(lines)
 
 
+# ---- 2026-12-09 QA pass (calls eval, all 414 rows): call fragments that got the price list, the showroom list or a
+# made-up "note kar liya" from the model. Every answer below says only what data/structured has, or that the team confirms.
+BOOKING_AMT_RE = re.compile(r"\b(booking\s+(?:amount|amt|money|charges?|fees?|token|kitn\w+|ka\s+amount|ki\s+amount|ke\s+liye\s+kitn\w+|"
+                            r"kaise\s+hot\w*|process)|token\s+amount|book\s+karne\s+ke\s+(?:liye\s+)?(?:kitn\w+|paise))\b"
+                            r"|बुकिंग\s*(?:अमाउंट|amount|कितन)", _I)
+CSD_RE = re.compile(r"\b(csd|canteen|kantin|cantin|defen[cs]e\s+(?:personnel|quota|price|wal\w+)|army|military|fauji|"
+                    r"ex-?\s?service\s?m[ae]n|corporate|govt\.?\s+employee|government\s+employee|sarkari\s+(?:naukri|employee))\b"
+                    r"|कैंटीन|कॉर्पोरेट|आर्मी|फौजी", _I)
+PRICE_HIKE_RE = re.compile(r"\b((?:price|prices|daam|rate|rates|kimat|keemat|qeemat)\s+(?:badh\w*|badd?h\w*|increase\w*|hike\w*|up)|"
+                           r"price\s+hike|price\s+increase|mehng\w*\s+ho\s+(?:jaye\w*|jayegi|gayi|gaye|rahi|jaegi))\b"
+                           r"|(?:price|प्राइस|दाम|कीमत|रेट)\s*(?:बढ़|बढ)", _I)
+REFUND_RE = re.compile(r"\b(refund\w*|paise?\s+wapas|paisa\s+wapas|amount\s+wapas|money\s+back)\b|रिफंड|पैसे?\s*वापस", _I)
+NO_CALL_RE = re.compile(r"\b(?:koi\s+)?(?:call|phone)\s+(?:nahi|nahin|nhi)\s+(?:aaya|aayi|aai|aya|ayi|kiya|aa\w*)\b|"
+                        r"\bno\s+(?:one|body)\s+(?:called|has\s+called)\b|\bnever\s+(?:got|received)\s+(?:a|any)\s+call\b"
+                        r"|(?:कॉल|call|फोन|फ़ोन)\s*(?:नहीं|नही)\s*(?:आया|आई|आयी|किया)", _I)
+MISSED_CALL_RE = re.compile(r"\b(missed\s+call|miss\s+call|(?:call|phone)\s+(?:aaya|aayi|aai|aya|ayi)\s+(?:tha|thi)|"
+                            r"aapke\s+(?:yahan|yaha)\s+se\s+(?:call|phone)|you\s+called\s+me|got\s+a\s+call\s+from)\b"
+                            r"|(?:कॉल|call|फोन)\s*(?:आया|आई|आयी)\s*(?:था|थी)|आपके\s*(?:यहां|यहाँ)\s*से\s*(?:call|कॉल|फोन)", _I)
+SAME_PROBLEM_RE = re.compile(r"\b(wahi\s+problem|same\s+problem|wohi\s+problem|problem\s+(?:abhi\s+bhi|ab\s+bhi|phir\s+se)|"
+                             r"theek\s+nahi\s+hu(?:a|i)|thik\s+nahi\s+hu(?:a|i)|still\s+not\s+(?:fixed|working)|not\s+fixed)\b"
+                             r"|वही\s*(?:problem|प्रॉब्लम|दिक्कत)|ठीक\s*नहीं\s*हु", _I)
+REG_STATUS_RE = re.compile(r"\b(registration|regist\w*|rc|number\s+plate|hsrp)\b|रजिस्ट्रेशन|आरसी", _I)
+SEATER_RE = re.compile(r"\b([5-8])\s*-?\s*(?:seater|seat\w*|log\w*\s+(?:wali|ki|baith\w*))\b|([5-8])\s*-?\s*(?:सीटर|सीट)", _I)
+# outside Delhi: "Haryana mein kahan?", "UP mein kahan se?", "Gurgaon mein showroom hai?"
+OUTSIDE_RE = re.compile(r"\b(haryana|hariyana|uttar\s+pradesh|u\.?p\.?\s+(?:me|mein|main|se|ka|ki|mai)|rajasthan|punjab|uttarakhand|"
+                        r"himachal|bihar|outside\s+delhi|delhi\s+ke\s+bahar|bahar\s+ke\s+state|other\s+state|dusre\s+state|doosre\s+state)\b"
+                        r"|हरियाणा|यूपी|उत्तर\s*प्रदेश|राजस्थान|पंजाब|(?:^|\s)up\s+(?:में|से|का|की)", _I)
+# a named insurer ("Liberty ka nahi hai?", "Bajaj Allianz se renewal hoga?"); "digit" alone is the "10 digit" of a number
+INSURER_NAME_RE = re.compile(r"\b(icici\s+lombard|icici|hdfc\s+ergo|ergo|go\s+digit|liberty|bajaj\s+allianz|bajaj|allianz|tata\s+aig|"
+                             r"new\s+india\s+assurance|new\s+india|reliance\s+general|sbi\s+general|oriental\s+insurance|united\s+india|"
+                             r"national\s+insurance|iffco\s+tokio|iffco|cholamandalam|chola\s+ms|royal\s+sundaram|acko|kotak\s+general)\b", _I)
+
+
+def booking_amount_answer(en: bool) -> Reply:
+    return Reply("booking_amount", _pick(
+        en, "Booking amount model aur variant ke hisaab se alag hota hai, aur cancel karne par refund booking policy ke hisaab se hota hai; exact amount aur policy sales team confirm karti hai. Kaunse model ki booking dekh rahe hain?",
+        "The booking amount differs by model and variant, and a refund on cancellation follows the booking policy; the sales team confirms the exact amount and policy. Which model are you looking to book?"),
+        "/price-list", "Price List")
+
+
+def csd_answer(en: bool) -> Reply:
+    return Reply("csd", _pick(
+        en, "CSD yaani canteen se purchase aur corporate benefits ki price aur eligibility website par listed nahi hai, isliye main andaaza nahi lagaungi. Sales team aapke ID ya company proof dekh kar exact price confirm karti hai. Kya main sales team se aapko call karwa doon?",
+        "CSD (canteen) and corporate prices and eligibility aren't listed on the website, so I won't guess. The sales team confirms the exact price after checking your ID or company proof. Shall I have the sales team call you?"),
+        "/offers", "Offers")
+
+
+def price_hike_answer(en: bool) -> Reply:
+    return Reply("price_hike", _pick(
+        en, "Price badhne ki koi confirmed jaankari mere paas nahi hai. Gaadi par aam taur par invoice ke din wali price lagti hai, isliye current price aur koi aane wala badlaav sales team confirm karti hai. Kaunse model ki abhi ki price bataun?",
+        "I don't have any confirmed news of a price increase. A car is usually billed at the price on the invoice date, so the sales team confirms the current price and any upcoming change. Which model's current price shall I tell you?"),
+        "/price-list", "Price List")
+
+
+def complaint_answer(en: bool, lead_hi: str, lead_en: str) -> Reply:
+    """A complaint-style turn: the lead, then the complaint callback (its words feed the callback flow in turn())."""
+    return Reply("complaint", _pick(en, lead_hi + " Main aapki complaint senior team tak manager ke callback ke liye bhej sakti hoon; aapka mobile number bata dijiye?",
+                                    lead_en + " I can send your complaint to the senior team for a manager's callback; could you share your mobile number?"),
+                 "/customer-support", "Customer Support")
+
+
+def missed_call_answer(text: str, en: bool) -> Reply:
+    if SERVICE_RE.search(norm(text)):
+        return Reply("missed_call", _pick(en, "Woh call shayad hamari service team ki taraf se service reminder ke liye tha; call ka record main yahan se nahi dekh sakti. Main abhi aapki service book kar sakti hoon. Service book kar doon?",
+                                          "That call was probably our service team's service reminder; I can't see call records from here. I can book your service right now. Shall I book a service?"),
+                     "/service", "Toyota Car Services")
+    return Reply("missed_call", _pick(en, "Call ka record main yahan se nahi dekh sakti, ho sakta hai hamari sales ya service team ne call kiya ho. Aap bata dijiye, nayi gaadi, service ya insurance, kismein madad chahiye?",
+                                      "I can't see call records from here; it may have been our sales or service team. Tell me, is it about a new car, a service or insurance?"))
+
+
+def outside_delhi_answer(text: str, en: bool) -> Reply:
+    low = norm(text)
+    east = bool(re.search(r"\b(u\.?p\.?|uttar\s+pradesh|noida|ghaziabad|bihar|uttarakhand)\b|यूपी|उत्तर|(?:^|\s)up\s", low, _I))
+    near_hi, near_en = (("UP side se Okhla aur Gokalpuri sabse paas padte hain", "from the UP side Okhla and Gokalpuri are the closest")
+                        if east else ("Haryana aur Gurugram side se Chattarpur, Dwarka aur Najafgarh sabse paas padte hain",
+                                      "from the Haryana and Gurugram side Chattarpur, Dwarka and Najafgarh are the closest"))
+    return Reply("outside_delhi", _pick(
+        en, f"Galaxy Toyota ke saare showrooms aur service centres Delhi mein hi hain; {near_hi}. Doosre state mein registration ki process aur RTO ka kharcha sales team batati hai. Aap kis shehar se hain?",
+        f"All Galaxy Toyota showrooms and service centres are in Delhi; {near_en}. The sales team explains registration in another state and its RTO cost. Which city are you in?"),
+        "/locations", "Our Locations")
+
+
+def registration_status_answer(en: bool) -> Reply:
+    return Reply("registration_status", _pick(
+        en, "Gaadi ke registration number aur RC ka status main yahan se nahi dekh sakti; yeh sales team ka delivery advisor check karke batata hai. Main sales team se aapko call karwa doon?",
+        "I can't see the registration number or RC status from here; the sales team's delivery advisor checks it. Shall I have the sales team call you?"),
+        "/contact", "Contact Us")
+
+
+def battery_cost_answer(en: bool) -> Reply:
+    return Reply("battery_cost", _pick(
+        en, "Nayi battery ka kharcha gaadi ke model aur battery type par depend karta hai, isliye exact estimate service advisor dete hain. Battery check aur replacement hamari service mein hota hai, aur gaadi start na ho toh roadside assistance bhi mil jaati hai. Service book kar doon?",
+        "A new battery's cost depends on the car model and battery type, so the service advisor gives the exact estimate. Battery checks and replacement are part of our service, and roadside assistance helps if the car won't start. Shall I book a service?"),
+        "/service/other", "Other Services")
+
+
+def seater_answer(n: int, en: bool) -> Reply | None:
+    """'7 seater kaun kaun si hai': the models with that many seats (models.json), cheapest first."""
+    d = data()
+    ks = sorted((m["model_key"] for m in d.models if int(m.get("seating_capacity") or 0) == n), key=lambda k: d.range_of(k)[0])
+    if not ks:
+        return None
+    lst = ", ".join(short_name(k) for k in ks[:-1]) + (_pick(en, " aur ", " and ") + short_name(ks[-1]) if len(ks) > 1 else short_name(ks[0]))
+    lo = d.range_of(ks[0])[0]
+    return Reply("seater", _pick(en, f"Galaxy Toyota mein {n}-seater models hain: {lst}. Inmein {short_name(ks[0])} sabse kifayati hai, {rupees(lo, en)} ex-showroom Delhi se. Kaunse model ki price ya test drive chahiye?",
+                                 f"Our {n}-seaters are {lst}. The {short_name(ks[0])} is the most affordable, from {rupees(lo, en)} ex-showroom Delhi. Which one would you like the price or a test drive for?"),
+                 "/price-list", "Price List")
+
+
+def fuel_mileage_answer(low: str, en: bool) -> Reply | None:
+    """'hybrid ka average kitna hai' with no model: each hybrid's certified figure as the site lists it (a figure the
+    site labels for another fuel is not said as the hybrid's); CNG: km per kg."""
+    d = data()
+    if re.search(r"\bhybrid\b|हाइब्रिड", low, _I):
+        items = []
+        for m in d.models:
+            if "hybrid" not in (m.get("fuel_types") or []):
+                continue
+            t = m.get("mileage_text") or ""
+            h = re.search(r"Hybrid\s+(\d+(?:\.\d+)?)\s*(?:km/l|kmpl)", t, _I)
+            if h:
+                items.append((float(h.group(1)), m["model_key"]))
+            elif not re.search(r"petrol|diesel|cng|neodrive", t, _I) and best_mileage(m["model_key"])[0]:
+                items.append((best_mileage(m["model_key"])[0], m["model_key"]))
+        if not items:
+            return None
+        items.sort(reverse=True)
+        lst_hi = ", ".join(f"{short_name(k)} {v:g} km per litre" for v, k in items)
+        lst_en = ", ".join(f"the {short_name(k)} {v:g} km per litre" for v, k in items)
+        return Reply("mileage_fuel", _pick(en, f"Company-certified mileage hybrid mein: {lst_hi}. Real driving mein mileage traffic aur driving style se thoda alag aata hai. Kaunse model ki test drive ya price chahiye?",
+                                           f"Certified hybrid mileage: {lst_en}. Real-world mileage varies with traffic and driving style. Which model would you like a test drive or price for?"),
+                     "/price-list", "Price List")
+    if re.search(r"\bcng\b|सीएनजी", low, _I):
+        items = sorted(((cng_mileage(m["model_key"]), m["model_key"]) for m in d.models if cng_mileage(m["model_key"])), reverse=True)
+        if not items:
+            return None
+        lst_hi = ", ".join(f"{short_name(k)} {v:g} km per kg" for v, k in items)
+        lst_en = ", ".join(f"the {short_name(k)} {v:g} km per kg" for v, k in items)
+        return Reply("mileage_fuel", _pick(en, f"Company-certified CNG mileage: {lst_hi}. Real driving mein yeh thoda alag aata hai. Kaunse model ki test drive ya price chahiye?",
+                                           f"Certified CNG mileage: {lst_en}. Real-world figures vary a little. Which model would you like a test drive or price for?"),
+                     "/price-list", "Price List")
+    return None
+
+
+COUNT_RE = re.compile(r"\b(kitne|kitni|how\s+many|number\s+of|total|kul)\b|कितने|कितनी", _I)
+OUTLET_WORD_RE = re.compile(r"\b(showrooms?|shorooms?|service\s+cent\w*|workshops?|u-?\s?trust|outlets?|branch\w*|dealerships?|"
+                            r"locations?|centres?|centers?|bodyshops?|body\s+shops?)\b|शोरूम|सर्विस\s*सेंटर|वर्कशॉप|यू\s*ट्रस्ट|ब्रांच", _I)
+WHAT_ALL_RE = re.compile(r"\b(kya\s*-?\s*kya|kya\s+hai\s+wahan|kaun\s*-?\s*kaun\s+(?:se|si)?\s*(?:outlet|centre|center)|what\s+(?:all\s+)?is\s+(?:there|at))\b|क्या\s*क्या", _I)
+
+
+def count_answer(en: bool) -> Reply:
+    """'kitne service centre hain', 'U-Trust kitne hain', 'how many showrooms' (D11): counted from dealers.json."""
+    ds = data().dealers
+    by = lambda c: [_short_area(d["area"]) for d in ds if d["category"] == c]   # noqa: E731
+    sales, svc, used, body = by("Sales"), by("Service"), by("UsedCars"), by("Bodyshop")
+    j = lambda xs: ", ".join(xs[:-1]) + (_pick(en, " aur ", " and ") + xs[-1] if len(xs) > 1 else (xs[0] if xs else ""))   # noqa: E731
+    return Reply("outlet_count", _pick(
+        en, f"Galaxy Toyota ke Delhi mein {len(sales)} showrooms, {len(svc)} service centres yaani {j(svc)}, {len(body)} bodyshop {j(body)} mein, aur {len(used)} U-Trust used car outlets {j(used)} mein hain. Aap kis area se hain, sabse paas wala bata doon?",
+        f"Galaxy Toyota has {len(sales)} showrooms in Delhi, {len(svc)} service centres ({j(svc)}), {len(body)} bodyshop in {j(body)}, and {len(used)} U-Trust used car outlets in {j(used)}. Which area are you in? I'll tell you the nearest."),
+        "/locations", "Our Locations")
+
+
+def area_outlets_answer(area: str, en: bool) -> Reply | None:
+    """'Moti Nagar mein kya kya hai?' (D16): every outlet in that area, then which one."""
+    ds = [d for d in data().dealers if d["area"] == area or (area.startswith("Shalimar") and d["area"].startswith("Shalimar"))]
+    if len(ds) < 2:
+        return None
+    kinds = {"Sales": ("showroom", "showroom"), "Service": ("service centre", "service centre"),
+             "UsedCars": ("U-Trust used car outlet", "U-Trust used-car outlet"), "Bodyshop": ("bodyshop", "bodyshop")}
+    names = [kinds[d["category"]][1 if en else 0] for d in ds]
+    j = ", ".join(names[:-1]) + _pick(en, " aur ", " and ") + names[-1]
+    return Reply("area_outlets", _pick(en, f"{_short_area(area)} mein hamare {len(ds)} outlets hain: {j}. Inmein se kiska address ya number chahiye?",
+                                       f"We have {len(ds)} outlets in {_short_area(area)}: {j}. Which one's address or number would you like?"),
+                 "/locations", "Our Locations")
+
+
+def _special_answer(text: str, low: str, en: bool, models: list[str]) -> Reply | None:
+    """The 2026-12-09 call-fragment answers above, before the price / location / lineup rules can take the turn."""
+    # "used Fortuner chahiye certified": a used-car BUY is U-Trust's (sales QA #13; the model invented a 38.5 lakh
+    # 2022 Fortuner). Stock and prices are U-Trust's to tell; never quoted here.
+    if (re.search(r"\b(used|second\s*-?\s*hand|pre-?owned|certified|purani)\b|यूज़्ड|यूज्ड|सेकंड\s*हैंड", low, _I)
+            and re.search(r"\b(chahiye|chahie|leni|lena|lene|kharid\w*|buy|available|milegi|milti|dikhao|stock)\b|चाहिए|लेनी|खरीद", low, _I)
+            and not re.search(r"\b(bech\w*|sell\w*|exchange|meri\s+purani|apni\s+purani|evaluat\w*)\b|बेच", low, _I)):
+        dl = _dealer("Shalimar Bagh", "used")
+        return Reply("utrust_buy", _pick(en, "Certified used Toyota hamare U-Trust outlets par milti hain, Shalimar Bagh aur Moti Nagar mein, phone 92055 82202. Kaunsi gaadi stock mein hai aur uski price U-Trust team batati hai; neeche Call aur WhatsApp ke button hain.",
+                                         "Certified used Toyotas are at our U-Trust outlets in Shalimar Bagh and Moti Nagar, phone 92055 82202. The U-Trust team tells you what's in stock and the price; the Call and WhatsApp buttons are below."),
+                     f"/locations/{dl['slug']}" if dl else "/contact", dl["name"] if dl else "Contact Us",
+                     actions=connect_actions(dl) if dl else [])
+    # "मुझे sales executive से बात करना": the sales team, not an insurance row (fixer B, 4021)
+    if re.search(r"\b(sales\s*(?:executive|team|wal[eao]|person|manager|advisor|consultant)|salesman|sales\s+se)\b|सेल्स", low, _I) \
+            and not re.search(r"\b(service|insurance|claim)\b|सर्विस|इंश्योरेंस", low, _I):
+        return Reply("sales_contact", _pick(en, "Sales team se seedhe 96431 01006 par baat kar sakte hain; neeche Call aur WhatsApp ke button bhi hain. Ya apna mobile number bata dijiye, sales executive aapko call kar lenge?",
+                                            "You can reach the sales team at 96431 01006; the Call and WhatsApp buttons are below too. Or share your mobile number and a sales executive will call you?"),
+                     "/contact", "Contact Us", actions=connect_actions(_dealer("Moti Nagar", "sales")))
+    if (COUNT_RE.search(low) and OUTLET_WORD_RE.search(low) and not find_area(text) and not models
+            and not TIME_RE.search(low) and not re.search(r"\b(baje|khul\w*|band)\b|बजे|खुल|बंद", low, _I)):
+        return count_answer(en)
+    hit0 = find_area(text)
+    if hit0 and hit0[1] and WHAT_ALL_RE.search(low) and not models:
+        r = area_outlets_answer(hit0[0], en)
+        if r:
+            return r
+    if REFUND_RE.search(low):
+        return complaint_answer(en, "Refund ka status main yahan se check nahi kar sakti.", "I can't check the refund status from here.")
+    if SAME_PROBLEM_RE.search(low):
+        return complaint_answer(en, "Mujhe sach mein afsos hai ki service ke baad bhi problem hai.", "I'm really sorry the problem is still there after the service.")
+    if NO_CALL_RE.search(low):
+        return complaint_answer(en, "Maafi chahti hoon ki abhi tak call nahi aaya.", "I'm sorry nobody has called you yet.")
+    if MISSED_CALL_RE.search(low):
+        return missed_call_answer(text, en)
+    if BOOKING_AMT_RE.search(low) and not models:
+        return booking_amount_answer(en)
+    if CSD_RE.search(low):
+        return csd_answer(en)
+    if PRICE_HIKE_RE.search(low):
+        return price_hike_answer(en)
+    if BATTERY_RE.search(low) and PRICE_RE.search(low) and not models:
+        return battery_cost_answer(en)
+    if OUTSIDE_RE.search(low) and not find_area(text) and (LOC_RE.search(low) or REG_STATUS_RE.search(low) or re.search(r"\b(kaha\w*|kidhar)\b|कहा", low, _I)):
+        return outside_delhi_answer(text, en)
+    if NUMBER_GOT_RE.search(low) and REG_STATUS_RE.search(low):
+        return registration_status_answer(en)
+    if not models:
+        sm = SEATER_RE.search(low)
+        if sm and not BUDGET_RE.search(low) and not any(rx.search(SEATER_RE.sub(" ", low)) for _, rx in RECO_USE_RES):
+            r = seater_answer(int(sm.group(1) or sm.group(2)), en)
+            if r:
+                return r
+        if MILEAGE_RE.search(low) and not PRICE_STRONG_RE.search(low):
+            r = fuel_mileage_answer(low, en)
+            if r:
+                return r
+    return None
+
+
 def _info_answer_one(text: str, en: bool, models: list[str], in_flow: bool = False) -> Reply | None:
     """A fixed answer from the data for an information question, or None."""
     low = norm(text)
+    ca = connect_answer(text, en)               # "Shalimar se connect karao": that location's details + its own buttons
+    if ca:
+        return ca
     if is_brochure_ask(text):
         return brochure_answer(models, en)
+    sp = _special_answer(text, low, en, models)
+    if sp:
+        return sp
+    it = insurance_topic_answer(text, low, en)
+    if it:
+        return it
+    # "renewal ke liye documents": the policy's documents, not the car-loan list (s-QA #12)
+    if DOCS_RE.search(low) and re.search(r"\b(renew\w*|policy|insurance|claim|bima)\b|पॉलिसी|इंश्योरेंस|रिन्यू|क्लेम", low, _I) \
+            and not EMI_RE.search(low):
+        return insurance_answer(text + " insurance", en)
+    if INSURER_NAME_RE.search(low) and not EMI_RE.search(low) and not re.search(r"\bbank\b|बैंक", low, _I) and not models:
+        return insurance_answer(text + " insurance company", en)     # "Liberty ka nahi hai?": an insurer, not a car
     if OFFTOPIC_RE.search(low) and not models:
         return Reply("off_topic", _pick(en, "Yeh mera area nahi hai ji. Main Toyota cars, price, EMI, offers, test drive aur service mein poori madad kar sakti hoon; bataiye?",
                                         "That's outside what I can help with. I can help with Toyota cars, prices, EMI, offers, test drives and service."))
     if INSURANCE_RE.search(low) or (INS_CLAIM_RE.search(low) and not models and not SERVICE_RE.search(low)):
-        return insurance_answer(text, en)
+        return _insurance_local(text, en) or insurance_answer(text, en)
+    sl = _service_local(text, en)              # 'Okhla mein service': that service centre's facts + buttons
+    if sl:
+        return sl
+    # a car problem described by its symptom ("aage se khat khat ki awaaz aati hai", "vibration", "AC thanda nahi"):
+    # a fixed, honest line + the service booking offer, never left to the model (2026-12-09 live check: the fallback
+    # model answered a Devanagari noise complaint with the Glanza price)
+    if (NOISE_RE.search(low) or NOISE_RE.search(text)) and not models and not PRICE_RE.search(low) and not TD_RE.search(low):
+        return Reply("service_problem", _pick(en, "Aisi problem ki sahi wajah technician gaadi dekh kar hi bata payenge, isliye ek baar service centre par jaanch karwa lijiye. "
+                                                  "Kya main aapke liye service booking request daal doon?",
+                                              "A technician will need to inspect the car to find the cause, so please get it checked at a service centre. "
+                                              "Shall I put in a service booking request for you?"),
+                     "/service", "Service")
     if DOCS_RE.search(low):
         return docs_answer(text, en)
     # the site's service categories: "kaun kaun si services hain?" -> the list; "T-Gloss kya hai?" -> that one
@@ -1604,15 +2381,26 @@ def _info_answer_one(text: str, en: bool, models: list[str], in_flow: bool = Fal
         if SERVICES_LIST_RE.search(low) and (SERVICE_RE.search(low) or re.search(r"\bservices?\b|सर्विस", low, _I)):
             return services_list_answer(en, in_flow)
     if EXCHANGE_RE.search(low):
+        if find_area(text) or LOC_RE.search(low) or re.search(r"\bu-?\s?trust\b|यू\s*-?\s*ट्रस्ट", low, _I):
+            return location_answer(text, en)      # "U-Trust Shalimar ka address" (D3): the outlet, not the exchange pitch
         return exchange_answer(en)
+    fl = fuel_lineup_answer(text, low, models, en)
+    if fl:
+        return fl
     if LINEUP_RE.search(low) and not models:
         return lineup_answer(en)
-    money_q = bool(EMI_RE.search(low) or OFFER_RE.search(low) or WARRANTY_RE.search(low))
+    money_q =bool(EMI_RE.search(low) or OFFER_RE.search(low) or WARRANTY_RE.search(low))
     # "Fortuner 4x4 kaunse variant mein hai": the variants that carry it, before the feature check says a bare "yes"
     if models and VARIANTS_RE.search(low) and not money_q and not COMPETITOR_RE.search(low):
         r = model_data_answer(text, low, models, en)
         if r:
             return r
+    # "Legender 4x4 ka price" / "Hilux 4x4 automatic kitne ka": a price ask, not "4x4 milta hai" (sales QA 2026-12-09 #2)
+    if (models and not money_q and not COMPETITOR_RE.search(low) and PRICE_RE.search(low)
+            and not SERVICE_RE.search(low) and not PART_RE.search(low)
+            and (PRICE_STRONG_RE.search(low) or (_variant_words(low) and not any(
+                rx.search(low) for rx in (MILEAGE_RE, SEAT_RE, AIRBAG_RE, ENGINE_RE, FEATURES_ASK_RE, COLOUR_RE, SAFETY_RE))))):
+        return price_answer(text, models, en)
     feat = feature_answer(text, models, en)
     if feat:
         return feat
@@ -1646,8 +2434,8 @@ def _info_answer_one(text: str, en: bool, models: list[str], in_flow: bool = Fal
                                            "A new Toyota's first free service is at 1,000 km or 1 month, whichever comes first. How many free services you get depends on the model and scheme; the service advisor checks it from your car number. Shall I book a service?"),
                      "/service/scheduled", "Scheduled Maintenance")
     if COMPLAINT_RE.search(low):
-        return Reply("complaint", _pick(en, "Mujhe sach mein afsos hai ji ki aapko pareshani hui. Main aapki complaint senior team tak pahuncha deti hoon, manager khud aapko call karenge. Aapka mobile number bata dijiye?",
-                                        "I'm really sorry for the trouble. I'll take your complaint to the senior team and a manager will call you. Could you share your mobile number?"),
+        return Reply("complaint", _pick(en, "Mujhe sach mein afsos hai ji ki aapko pareshani hui. Main aapki complaint senior team tak manager ke callback ke liye bhej sakti hoon; aapka mobile number bata dijiye?",
+                                        "I'm really sorry for the trouble. I can send your complaint to the senior team for a manager's callback; could you share your mobile number?"),
                      "/customer-support", "Customer Support")
     if WAIT_RE.search(low) and not PRICE_RE.search(low):
         return Reply("waiting", _pick(en, "Waiting period aur delivery model, variant aur colour par depend karti hai; current status sales team hi bata sakti hai. Aapka number share karein, team call karke bata degi?",
@@ -1657,8 +2445,8 @@ def _info_answer_one(text: str, en: bool, models: list[str], in_flow: bool = Fal
     if OFFER_RE.search(low):
         return offers_answer(models, en)
     if SERVICE_RE.search(low) and PRICE_RE.search(low):
-        return Reply("service_price", _pick(en, "Service ka kharcha model, kilometres aur kaam par depend karta hai, isliye exact estimate service advisor gaadi dekh kar dete hain. Pre-paid service packages se 15 se 25 percent tak bachat hoti hai. Service book kar doon?",
-                                            "Service cost depends on the model, kilometres and the work, so the service advisor gives the exact estimate. Pre-paid service packages save about 15 to 25 percent. Shall I book a service?"),
+        return Reply("service_price", _pick(en, "Service ka kharcha model, kilometres aur kaam par depend karta hai, isliye exact estimate service advisor gaadi dekh kar dete hain. Website ke hisaab se pre-paid service packages se pay-per-service ke mukable 25 percent tak bachat ho sakti hai. Service book kar doon?",
+                                            "Service cost depends on the model, kilometres and the work, so the service advisor gives the exact estimate. Per the website, pre-paid service packages save up to 25 percent over paying per visit. Shall I book a service?"),
                      "/service-packages", "Service Packages")
     bm = BUDGET_RE.search(low)
     # `models` can be the booking's car (in_flow) when the customer names none: "10 se 12 lakh ke bich me car bta do"
@@ -1679,7 +2467,7 @@ def _info_answer_one(text: str, en: bool, models: list[str], in_flow: bool = Fal
     if PRICE_RE.search(low) and not (spec and not PRICE_STRONG_RE.search(low)):
         return price_answer(text, models, en)
     if INSURANCE_RE.search(low):
-        return insurance_answer(text, en)
+        return _insurance_local(text, en) or insurance_answer(text, en)
     if WARRANTY_RE.search(low):
         return warranty_answer(text, models, en)
     if TIME_RE.search(low) and (LOC_RE.search(low) or not models):
@@ -1688,6 +2476,9 @@ def _info_answer_one(text: str, en: bool, models: list[str], in_flow: bool = Fal
         return location_answer(text, en)
     if CONTACT_RE.search(low):
         return contact_answer(en)
+    fl = fuel_lineup_answer(text, low, models, en)
+    if fl:
+        return fl
     if LINEUP_RE.search(low) and not models:
         return lineup_answer(en)
     # colours: the site's own colour list for the model (crawl api/vehicles.php, 2026-12-03)
@@ -1700,10 +2491,13 @@ def _info_answer_one(text: str, en: bool, models: list[str], in_flow: bool = Fal
                      f"/vehicle/{models[0]}", m["name"])
     # exact spec questions and a bare model name get the data; "Hilux off-road mein kaisi hai" (a descriptive
     # question) goes to the model with the website passages, and the model page opens by topic
+    # words (2026-12-10): \w+ alone splits a Devanagari word at its vowel signs ("फॉर्च्यूनर" = 5 pieces), so
+    # "फॉर्च्यूनर के बारे में बताओ" counted as 13 words and got no answer; Devanagari letters + signs now count as one
+    nw = len(re.findall(r"[\wऀ-ॿ]+", text or ""))
     if models and (MILEAGE_RE.search(low) or SEAT_RE.search(low) or AIRBAG_RE.search(low) or ENGINE_RE.search(low)
-                   or TRANS_RE.search(low) or (FUEL_RE.search(low) and not FEEL_RE.search(low) and not DESCRIBE_RE.search(low)) or len(re.findall(r"\w+", text or "")) <= 3
-                   or (len(re.findall(r"\w+", text or "")) <= 5 and "?" in (text or ""))   # "जैसे हां hybrider है?"
-                   or (len(re.findall(r"\w+", text or "")) <= 7      # "Fortuner ke baare mein batao" (2026-12-04: got a vague model answer)
+                   or TRANS_RE.search(low) or (FUEL_RE.search(low) and not FEEL_RE.search(low) and not DESCRIBE_RE.search(low)) or nw <= 3
+                   or (nw <= 5 and "?" in (text or ""))   # "जैसे हां hybrider है?"
+                   or (nw <= 7      # "Fortuner ke baare mein batao" (2026-12-04: got a vague model answer)
                        and re.search(r"\b(ke\s+baa?re\s+(?:mein|me|main)|about|details?|jaankari|jankari)\b|के\s+बारे|जानकारी", low))):
         return model_facts(text, models[0], en)
     r = call_fragment_answer(text, low, models, en, in_flow)
@@ -1727,6 +2521,26 @@ _CLAUSE_SPLIT = re.compile(r"\s+(?:aur|and|tatha|plus|or\s+phir|aur\s+phir)\s+|\
 def _topics(low: str) -> list[str]:
     g = globals()
     return [name for name, rx in _TOPIC_RES if rx in g and g[rx].search(low)]
+
+
+# sales QA 2026-12-09 #1: "top model ka price" / "4x4 ka price" / "offer kya hai" right after a car's answer is about
+# THAT car (the generic price list / "kaunse model mein chahiye?" came back)
+CTX_CAR_ASK_RE = re.compile(
+    r"\b(top|base|highest|lowest|sabse\s+(?:upar|neeche)|4\s*x\s*4|4wd|awd|automatic|manual|cng|hybrid|diesel|petrol|"
+    r"sunroof|iski|iska|iske|isme|ismein|uski|uska|uske|yeh\s+wali|ye\s+wali|wali|variant\w*|model\s+ka|"
+    r"zx|vx|gx|gx\s*\(?o\)?|v|g|s|e|e-cng|crysta\s+vx)\b|इसकी|इसका|इसके|इसमें|टॉप|बेस", _I)
+CTX_CAR_SKIP_RE = re.compile(
+    r"\b(price\s*list|sab(?:hi|ki|ke)?|saari|sari|all|range|lineup|line-up|models|gaadiyan|gaadiyon|cars|sabse\s+sast\w*|"
+    r"budget|under|andar|tak\s+ki|compare|vs|versus|service|servicing|insurance|claim|purani|old|exchange|used)\b", _I)
+
+
+def ctx_car_ask(low: str) -> bool:
+    if CTX_CAR_SKIP_RE.search(low) or COMPETITOR_RE.search(low) or LINEUP_RE.search(low) or PART_RE.search(low):
+        return False
+    return bool(FOLLOW_ATTR_RE.search(low) or PRICE_RE.search(low) or ONROAD_RE.search(low) or OFFER_RE.search(low)
+                or EMI_RE.search(low) or BOOKING_AMT_RE.search(low) or COLOUR_RE.search(low)
+                or (CTX_CAR_ASK_RE.search(low) and is_question(low))
+                or ((TOP_RE.search(low) or BASE_RE.search(low)) and len(low.split()) <= 5))     # "hybrid top model"
 
 
 def info_answer(text: str, en: bool, models: list[str], in_flow: bool = False) -> Reply | None:
@@ -1775,8 +2589,8 @@ def call_fragment_answer(text: str, low: str, models: list[str], en: bool, in_fl
     """Fixed answers for the GT-call fragments that used to go to the model (bench/latency probe, 2026-12-04)."""
     words = len((text or "").split())
     if ROADSIDE_RE.search(low):
-        return Reply("roadside", _pick(en, "Ji, Toyota roadside assistance aur towing arrange ho jaati hai; warranty period mein yeh generally cover hoti hai, uske baad charges lag sakte hain. Aapki gaadi abhi kahan hai, main team se callback karwa doon?",
-                                       "Yes, Toyota roadside assistance and towing can be arranged; it's generally covered during the warranty period, after that charges may apply. Where is your car right now, shall I get the team to call you?"),
+        return Reply("roadside", _pick(en, "Toyota roadside assistance aur towing arrange ho jaati hai; aapki gaadi par yeh cover hai ya charge lagega, yeh team gaadi number se batati hai. Aapki gaadi abhi kahan hai, main team se callback karwa doon?",
+                                       "Toyota roadside assistance and towing can be arranged; whether it's covered for your car or charged, the team checks from your car number. Where is your car right now, shall I get the team to call you?"),
                      "/customer-support", "Customer Support")
     if BATTERY_RE.search(low) and BATTERY_LIFE_RE.search(low):
         return Reply("battery", _pick(en, "Hyryder ki hybrid battery par 8 saal ki warranty milti hai, aur Ebella ki battery par 8 saal ya 2 lakh km. Normal 12-volt battery ki warranty purchase date aur battery type par depend karti hai, service advisor bill se check kar dete hain. Aapki gaadi kaunsi hai?",
@@ -1792,13 +2606,19 @@ def call_fragment_answer(text: str, low: str, models: list[str], en: bool, in_fl
                                            "I don't have your number noted yet. Please tell me your 10-digit mobile number and the team will call you on it."))
     if (models and OWNER_RE.search(low) and words <= 16 and not in_flow and not SERVICE_RE.search(low)
             and not INSURANCE_RE.search(low) and not TD_RE.search(low) and not PRICE_RE.search(low)):
+        if {"crysta", "hycross"} <= set(models[:2]) and not re.search(r"\b(crysta|hycross|hi\s*cross|hai\s*cross)\b|क्रिस्टा|हाइक्रॉस", low, _I):
+            # a bare "Innova" names both: never assume Hycross (2026-12-09 calls eval)
+            return Reply("owner", _pick(en, "Aapke paas Innova hai; Innova Crysta ya Innova Hycross? Bataiye, uski service, insurance ya kisi aur cheez mein madad chahiye?",
+                                        "You have an Innova; is it the Innova Crysta or the Innova Hycross? Do you need help with its service, insurance or something else?"))
         n = short_name(models[0])
-        return Reply("owner", _pick(en, f"Achha, aapke paas {n} hai. Bataiye, uski service, insurance ya kisi aur cheez mein madad chahiye?",
-                                    f"Ah, you have a {n}. Tell me, do you need help with its service, insurance or something else?"))
+        return Reply("owner", _pick(en, f"Aapke paas {n} hai. Bataiye, uski service, insurance ya kisi aur cheez mein madad chahiye?",
+                                    f"You have a {n}. Tell me, do you need help with its service, insurance or something else?"))
     if WHICH_CAR_RE.search(low) and not models:
         return lineup_answer(en)
-    if BOOK_RE.search(low) and re.search(r"\b(book\w*|appointment|slot)\b|बुक", low, _I) and not models and words <= 8:
-        return Reply("book_which", _pick(en, "Ji zaroor! Booking kis cheez ki karni hai: test drive, service ya insurance?",
+    # "appointment reschedule karna hai": a booking that exists, not a new one (fastpath V051 answers it; fixer B)
+    if (BOOK_RE.search(low) and re.search(r"\b(book\w*|appointment|slot)\b|बुक", low, _I) and not models and words <= 8
+            and not re.search(r"\b(re-?schedul\w*|postpone\w*|prepone\w*|shift|badal\w*|change|status)\b|बदल", low, _I)):
+        return Reply("book_which", _pick(en, "Booking kis cheez ki karni hai: test drive, service ya insurance?",
                                          "Sure! What would you like to book: a test drive, a service or insurance?"))
     return None
 
@@ -1813,7 +2633,19 @@ def state(s) -> dict:
 
 
 def _last_bot(s) -> str:
-    return next((t.get("text", "") for t in reversed(getattr(s, "transcript", []) or []) if t.get("role") == "assistant"), "")
+    # a Devanagari call keeps the fixed answer's Roman original as "roman" (app.py): the rules read that
+    return next((t.get("roman") or t.get("text", "") for t in reversed(getattr(s, "transcript", []) or []) if t.get("role") == "assistant"), "")
+
+
+def _prev_user(s) -> str:
+    """The customer's turn before the last bot line (the one the bot's offer answered)."""
+    seen_bot = False
+    for t in reversed(getattr(s, "transcript", []) or []):
+        if t.get("role") == "assistant":
+            seen_bot = True
+        elif seen_bot and t.get("role") == "user":
+            return t.get("text", "") or ""
+    return ""
 
 
 def _showroom(text: str) -> str:
@@ -1825,6 +2657,152 @@ def _showroom(text: str) -> str:
         area = NEAR[area][0]
     dl = _dealer(area, "sales")
     return dl["area"].replace(" Industrial Estate", "").replace(" District Centre", "") if dl else ""
+
+
+def _service_centre(text: str) -> str:
+    """The service centre a place names ("Moti Nagar", "Okhla"), or "" (a showroom-only area has no workshop)."""
+    hit = find_area(text)
+    if not hit:
+        return ""
+    area, exact = hit
+    if not exact:
+        area = NEAR[area][1]
+    dl = _dealer(area, "service")
+    if not dl or dl["category"] not in ("Service", "Bodyshop"):
+        return ""
+    return dl["area"].replace(" Industrial Estate", "").replace(" District Centre", "")
+
+
+def _service_intro(st: dict, en: bool) -> str:
+    """The opening of a service booking that names what was asked for and where (2026-12-09: "bumper mein dent hai"
+    got a bare "service book kar deti hoon")."""
+    svc = st.get("service")
+    where_hi = f" {st['showroom']} service centre par" if st.get("showroom") else ""
+    where_en = f" at the {st['showroom']} service centre" if st.get("showroom") else ""
+    when_hi = f", {st['when']}" if st.get("when") else ""
+    when_en = f", {st['when']}" if st.get("when") else ""
+    car_hi = f"{short_name(st['model'])} ki " if st.get("model") else ""
+    car_en = f" for the {short_name(st['model'])}" if st.get("model") else ""
+    if svc and _SERVICE_KEY_BY_NAME.get(svc[0]) == "body_paint":
+        return _pick(en, "Denting-painting ka kaam hamare Moti Nagar body shop mein hota hai, cash ya insurance claim dono se, aur exact estimate gaadi dekh kar milta hai. ",
+                     "Denting and painting is done at our Moti Nagar body shop, paid directly or through an insurance claim, and the exact estimate comes after inspecting the car. ")
+    # no "Ji zaroor" opener (service QA 2026-12-09): straight to what is being booked
+    if svc:
+        n_hi, n_en = (re.sub(r"\s*\([^)]*\)", "", x) for x in svc[:2])
+        return _pick(en, f"{car_hi}{n_hi} ki booking request bana rahi hoon{where_hi}{when_hi}. ",
+                     f"Booking {n_en}{car_en}{where_en}{when_en}. ")
+    if where_hi or when_hi or car_hi:
+        return _pick(en, f"{car_hi}service ki booking request bana rahi hoon{where_hi}{when_hi}. ",
+                     f"Booking a service{car_en}{where_en}{when_en}. ")
+    return ""
+
+
+_DEVA_WHEN = {"आज": "aaj", "कल": "kal", "परसों": "parso", "परसो": "parso", "सुबह": "subah", "शाम": "shaam", "दोपहर": "dopahar",
+              "रात": "raat", "बजे": "baje", "रविवार": "sunday", "सोमवार": "monday", "मंगलवार": "tuesday", "बुधवार": "wednesday",
+              "गुरुवार": "thursday", "शुक्रवार": "friday", "शनिवार": "saturday", "संडे": "sunday", "सैटरडे": "saturday"}
+_DEVA_NUM = {"एक": "1", "दो": "2", "तीन": "3", "चार": "4", "पांच": "5", "पाँच": "5", "छह": "6", "छः": "6", "सात": "7", "आठ": "8",
+             "नौ": "9", "दस": "10", "ग्यारह": "11", "बारह": "12"}
+
+
+def when_of(text: str) -> str:
+    """The day / time a turn names, Roman ("kal subah 10 baje"), Devanagari ("परसों सुबह दस बजे") or English; "" if none.
+    (Service QA 2026-12-09: "कल सुबह 10 बजे" was not read as a time and the phone question was repeated.)"""
+    from crm.service_request import WHEN_RE as _WR  # noqa: PLC0415
+    t = text or ""
+    t = re.sub(r"(\S+)\s*बजे", lambda m: _DEVA_NUM.get(m.group(1), m.group(1)) + " baje", t)
+    for k, v in _DEVA_WHEN.items():
+        # whole Devanagari words only: "कल" inside "निकलते" is not "kal" (2026-12-09 live check filed a noise
+        # complaint's booking for "kal")
+        t = re.sub(r"(?<![ऀ-ॿ])" + re.escape(k) + r"(?![ऀ-ॿ])", f" {v} ", t)
+    t = re.sub(r"\bparso+n?\b", "parso", t, flags=_I)
+    found = [m.group(1) for m in _WR.finditer(t)]
+    found = [f for f in found if not re.fullmatch(r"(?:abhi|aaj)", f.strip(), _I)]
+    return re.sub(r"\s+", " ", max(found, key=len)).lower().strip() if found else ""
+
+
+NAME_PHRASE_RE = re.compile(r"\b(?:mera\s+naam|my\s+name\s+is|name\s+is|naam|name)\s*(?:hai|is|:|-)?\s*([A-Za-z]{2,20}(?:\s+[A-Za-z]{2,20})?)"
+                            r"|नाम\s*(?:है\s*)?([ऀ-ॿ]{2,20})", _I)
+_NOT_NAME = re.compile(r"^(?:kya|hai|bata\w*|batao|nahi|haan|ji|sir|madam|mera|meri|aapka|your|is|the|kal|aaj|parso|subah|shaam|"
+                       r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|evening|showroom|service|number)$", _I)
+PICKUP_RE_T = re.compile(r"\b(pick\s*-?\s*up|pickup|pick\s*(?:&|and|n)\s*drop|ghar\s+se\s+(?:le|utha)\w*|utha\s+(?:le|lo)\w*)\b|पिकअप", _I)
+SELF_DROP_RE = re.compile(r"\b(khud\s+(?:la|le|aa)\w*|main\s+(?:la|le)\s+(?:aaunga|aaungi|aata|aati|aaun)|drop\s+kar\s+(?:dunga|dungi|denge)|"
+                          r"walk\s*-?\s*in|i'?ll\s+(?:bring|drop))\b|खुद\s*ला", _I)
+
+
+def _name_ok(n: str, text: str) -> bool:
+    w = (n or "").split()
+    return bool(w) and not any(_NOT_NAME.match(x) for x in w) and not find_area(n) and not find_models(n) and not when_of(n)
+
+
+def _capture(st: dict, text: str, low: str, models: list[str], last: str, step: str | None, asks: bool) -> list[str]:
+    """Every booking detail this turn gives, in any order, at any step (QA 2026-12-09: the model, registration, centre,
+    day and name given "early" were dropped and the same question was asked 3-5 times). Returns what was taken."""
+    flow, got = st["flow"], []
+    slots = turn_slots(text, last_asked=last, known_name=st.get("name", ""))
+    ph = slots.get("phone")
+    if ph:
+        if st.get("phone") and st["phone"] != ph:
+            st["_phone_fixed"] = True        # "nahi number galat bola, 98765..." -> "number theek kar diya"
+        st["phone"] = ph; got.append("phone")
+    # name: an explicit "naam Pooja" / "my name is Anil" anywhere; a bare word only at the name step, never a place,
+    # a car, a day ("Dwarka, Saturday ko" was read back as name = Dwarka)
+    nm = ""
+    m = NAME_PHRASE_RE.search(text or "")
+    if m and not re.search(r"naam\s+(?:kya|bata)", low, _I):
+        nm = (m.group(1) or m.group(2) or "").strip()
+        nm = " ".join(x for x in nm.split() if not _NOT_NAME.match(x))
+    elif step in ("name", "fix") and slots.get("name"):
+        nm = slots["name"]
+    if nm and _name_ok(nm, text) and not (flow == "brochure"):
+        st["name"] = " ".join(x.title() if x.isascii() else x for x in nm.split()); got.append("name")
+    w = when_of(text)
+    if w and not BUDGET_RE.search(low) and flow != "brochure" and not (asks and TIME_RE.search(low) and not BOOK_RE.search(low)):
+        st["when"] = w; got.append("when")
+    if models:
+        if flow == "test_drive" and (step in ("model", "fix", "confirm") or not st.get("model") or not asks):
+            st["model"] = models[0]; got.append("model")
+        elif flow == "brochure" and (step in ("model", "confirm") or not st.get("model")):
+            st["model"] = models[0]; got.append("model")
+        elif flow in ("service", "insurance") and (not st.get("model") or step in ("model", "fix", "confirm")
+                                                   or re.search(r"\b(nahi|galat|wrong)\b|नहीं", low, _I)):
+            st["model"] = models[0]; got.append("model")
+    place_q = asks and (LOC_RE.search(low) or re.search(r"\b(hai|hain)\s*\??\s*$", low))   # "Gurgaon mein koi centre hai?"
+    if flow == "test_drive" and _showroom(text) and not place_q:
+        st["showroom"] = _showroom(text); got.append("showroom")
+    if flow == "service" and _service_centre(text) and not place_q:
+        st["showroom"] = _service_centre(text); got.append("showroom")
+    if flow in ("service", "insurance"):
+        m_reg = REG_RE.search(text or "")
+        if m_reg:
+            st["reg"] = re.sub(r"[\s-]", "", m_reg.group(1)).upper(); got.append("reg")
+        elif step == "reg" and (re.search(r"\b(baad\s+mein|later|yaad\s+nahi|pata\s+nahi|nahi\s+pata|nahi\s+hai|skip|don'?t\s+know|"
+                                          r"not\s+sure|connect\w*)\b", low, _I) or is_yes(text) or is_no(text)):
+            st["reg"] = "-"; got.append("reg")     # i29: "haan" to the registration question looped
+    if flow == "insurance" and (step in ("itype", "fix") or not st.get("itype")):
+        t = insurance_type(text)
+        if t:
+            st["itype"] = t; got.append("itype")
+    if flow == "service":
+        if step in ("service", "fix") or not st.get("service"):
+            t = service_type(text)
+            if not t and SERVICE_TYPE_ALT.search(low) and re.search(r"\bdue\b|ड्यू", low, _I):
+                t = (SERVICE_CATALOG["scheduled"][0], SERVICE_CATALOG["scheduled"][1])   # "service due hai": the periodic one
+            if not t and step == "service" and is_yes(text) and len(low.split()) <= 4:
+                t = (SERVICE_CATALOG["scheduled"][0], SERVICE_CATALOG["scheduled"][1])
+            if t:
+                st["service"] = t; got.append("service")
+        if PICKUP_RE_T.search(low):
+            st["pickup"] = "no" if re.search(r"\b(nahi|no|not)\b|नहीं", low, _I) else "yes"; got.append("pickup")
+        elif SELF_DROP_RE.search(low):
+            st["pickup"] = "no"; got.append("pickup")
+    if step == "name" and not st.get("name") and not got and not asks:
+        words = re.findall(r"[A-Za-zऀ-ॿ]+", text)
+        cand = " ".join(w.title() if w.isascii() else w for w in words)
+        if 1 <= len(words) <= 3 and not re.search(r"\d", text) and not is_yes(text) and not is_no(text) and _name_ok(cand, text):
+            st["name"] = cand; got.append("name")
+    if step == "when" and not got and not asks and len(low.split()) <= 8 and not is_no(text) and not is_yes(text):
+        st["when"] = text.strip().rstrip(".?!"); got.append("when")
+    return got
 
 
 def _next_step(st: dict) -> str:
@@ -1847,7 +2825,8 @@ def _next_step(st: dict) -> str:
             if not st.get(k):
                 return k
     else:
-        for k in ("service", "phone", "name"):
+        # service (QA 2026-12-09): the car, the centre and the day matter to the advisor; each asked once, only if missing
+        for k in ("service", "model", "showroom", "when", "phone", "name"):
             if not st.get(k):
                 return k
     return "confirm"
@@ -1858,16 +2837,20 @@ def _question(st: dict, step: str, en: bool) -> str:
         return _pick(en, "Kaunse model ka brochure chahiye?", "Which model's brochure would you like?")
     if st.get("flow") == "brochure" and step == "phone":
         return _pick(en, "Aapka WhatsApp number bata dijiye?", "What's your WhatsApp number?")
+    if step == "model" and st.get("flow") in ("service", "insurance", "callback"):
+        return _pick(en, "Aapki gaadi kaunsi hai?", "Which car do you have?")
     if step == "model":
         return _pick(en, "Kaunse model ki test drive leni hai?", "Which model would you like to test drive?")
     if step == "service":
-        # the site's categories (SERVICE_CATALOG, galaxytoyota.in/service), not a generic workshop list
-        return _pick(en, "Kaunsi service chahiye? Jaise periodic service, 60 minute express service, general repair, "
-                         "body aur paint, T-Gloss detailing, interior ya exterior beautification, ceramic ya underbody coating, "
-                         "tyre aur battery check, ya Smiles annual maintenance plan?",
-                     "Which service do you need? For example Scheduled Maintenance, the 60-minute Express Maintenance, "
-                     "General Repair, Body and Paint, T-Gloss detailing, Interior or Exterior Beautification, ceramic or "
-                     "underbody coating, tyre and battery checks, or the Smiles annual maintenance plan?")
+        # one short question (service QA 2026-12-09: the 11-option, 41-word list was read out 3-5 times); "services
+        # kaun kaun si hain" still gets the site's full list (services_list_answer)
+        return _pick(en, "Periodic service karwani hai, ya koi problem ya repair hai?",
+                     "Is it a periodic service, or a problem or repair?")
+    if step == "showroom" and st.get("flow") == "service":
+        return _pick(en, "Kaunse service centre mein laayenge: Moti Nagar, Azadpur, Okhla ya Narela?",
+                     "Which service centre suits you: Moti Nagar, Azadpur, Okhla or Narela?")
+    if step == "when" and st.get("flow") == "service":
+        return _pick(en, "Kis din aur kitne baje laana convenient rahega?", "Which day and time would suit you?")
     if step == "reg":
         return _pick(en, "Gaadi ka registration number bata dijiye? Abhi yaad na ho toh 'baad mein' bol dijiye.",
                      "What's the car's registration number? If you don't have it handy, just say 'later'.")
@@ -1879,6 +2862,9 @@ def _question(st: dict, step: str, en: bool) -> str:
                      "Please share your mobile number; the team will call you on it to confirm.")
     if step == "name":
         return _pick(en, "Aapka naam kya hai?", "May I have your name?")
+    if step == "when" and st.get("showroom"):
+        return _pick(en, f"{st['showroom']} showroom mein kaunsa din aur time convenient rahega?",
+                     f"Which day and time suits you at the {st['showroom']} showroom?")
     if step == "when":
         return _pick(en, "Kaunsa din aur time, aur kaunsa showroom convenient rahega? Jaise Moti Nagar, Dwarka ya Lajpat Nagar.",
                      "Which day and time, and which showroom suits you? For example Moti Nagar, Dwarka or Lajpat Nagar.")
@@ -1909,8 +2895,15 @@ def _readback(st: dict, en: bool) -> str:
         return _pick(en, f"Toh main note kar leti hoon: {t_hi}{car}{rg_hi}, number {ph}, naam {st.get('name')}. Main yeh request bhej doon?",
                      f"Let me note it: {t_en}{car}{rg_en}, number {ph}, name {st.get('name')}. Shall I send this request?")
     svc_hi, svc_en = st["service"]
-    return _pick(en, f"Toh main note kar leti hoon: {svc_hi}{car}, number {ph}, naam {st.get('name')}. Main yeh request bhej doon?",
-                 f"Let me note it: {svc_en}{car}, number {ph}, name {st.get('name')}. Shall I send this request?")
+    reg = st.get("reg") if st.get("reg") not in (None, "", "-") else ""
+    pk_hi = {"yes": ", pickup ke saath", "no": ", aap khud laayenge"}.get(st.get("pickup") or "", "")
+    pk_en = {"yes": ", with pickup", "no": ", you'll bring the car"}.get(st.get("pickup") or "", "")
+    at_hi = ((f", gaadi number {reg}" if reg else "") + (f", {st['showroom']} service centre" if st.get("showroom") else "")
+             + (f", {st['when']}" if st.get("when") else "") + pk_hi)
+    at_en = ((f", car number {reg}" if reg else "") + (f", {st['showroom']} service centre" if st.get("showroom") else "")
+             + (f", {st['when']}" if st.get("when") else "") + pk_en)
+    return _pick(en, f"Toh main note kar leti hoon: {svc_hi}{car}{at_hi}, number {ph}, naam {st.get('name')}. Main yeh request bhej doon?",
+                 f"Let me note it: {svc_en}{car}{at_en}, number {ph}, name {st.get('name')}. Shall I send this request?")
 
 
 def step_question(s, en: bool) -> str:
@@ -1923,6 +2916,7 @@ def _file(s, st: dict) -> dict:
            "model": st.get("model") and data().by_key[st["model"]]["name"], "service": st.get("service", ("",))[0] if st.get("service") else "",
            "insurance": st.get("itype", ""), "registration": st.get("reg", "") if st.get("reg") != "-" else "",
            "phone": st.get("phone"), "name": st.get("name"), "when": st.get("when", ""), "showroom": st.get("showroom", ""),
+           **({"pickup": st["pickup"]} if st.get("pickup") else {}),
            "status": "new", **st.get("lead_extra", {})}
     try:
         LEADS.parent.mkdir(parents=True, exist_ok=True)
@@ -1982,7 +2976,7 @@ def _reset(st: dict, keep_contact: bool = True) -> None:
 
 
 def _start(st: dict, flow: str, models: list[str], text: str) -> None:
-    keep = {k: st.get(k) for k in ("phone", "name") if st.get(k)}
+    keep = {k: st.get(k) for k in ("phone", "name", "last_models", "ctx", "last_dealer") if st.get(k)}
     st.clear()
     st.update({"flow": flow, "step": None, **keep})
     if models:
@@ -1997,6 +2991,38 @@ def _start(st: dict, flow: str, models: list[str], text: str) -> None:
             st["itype"] = t
 
 
+# "test drive ki zaroorat nahi hai, gaadi le li thi" started a test-drive booking (2026-12-09 calls eval)
+TD_NEG_RE = re.compile(r"\b(?:zaroorat|zarurat|jarurat|jaroorat|need)\s+(?:nahi|nahin|nhi)\b|\bnahi\s+(?:chahiye|leni|lena|karni|karna|karwani)\b|"
+                       r"\b(?:don'?t|do\s+not|no)\s+(?:want|need)\b|\bno\s+need\b|\bnot\s+interested\b"
+                       r"|(?:ज़रूरत|जरूरत)\s*(?:नहीं|नही)|(?:नहीं|नही)\s*(?:चाहिए|लेनी|लेना|करनी)", _I)
+
+
+CALL_OFFER_RE = re.compile(r"\bcall\s+karwa\s+doon|\bcall\s+karwaun|\bcall\s+karwa\s+deti|\bteam\s+(?:call|aapko\s+call)\s+kar\w*\s+(?:legi|lega|degi|bata\s+degi)|"
+                           r"\bcall\s+karke\s+bata\s+degi|\bshall\s+(?:they|the\s+\w+\s+team|i\s+have\s+(?:the\s+)?\w+(?:\s+team)?)\s+call|"
+                           r"\bhave\s+(?:the\s+)?\w+\s+team\s+call\b|"
+                           # rc62 (sales QA 2026-12-09): the model's "call back note karun?" / "callback request daal doon?"
+                           r"\bcall\s*-?\s*back\s+(?:ka\s+)?(?:note|request|book|arrange|schedule)\s*(?:karun|karoon|kar\s+doon|kar\s+du|daal\s+doon|kar\s+loon|karwa\s+doon)|"
+                           r"\bcall\s*-?\s*back\s+(?:karwa|karwaun|karwa\s+doon|chahiye|arrange)", _I)
+
+
+def _callback_why(last: str) -> tuple[str, str]:
+    """What the callback is for, from the offer it answers."""
+    for rx, why in ((r"\bemi\b|finance|loan", ("EMI aur finance ke liye finance team ka callback", "a callback from the finance team about EMI")),
+                    (r"on-?road", ("on-road quote ke liye sales team ka callback", "a callback from the sales team with an on-road quote")),
+                    (r"csd|canteen|corporate", ("CSD ya corporate price ke liye sales team ka callback", "a callback from the sales team about CSD or corporate pricing")),
+                    (r"offer|benefit", ("offers ke liye sales team ka callback", "a callback from the sales team about offers")),
+                    (r"registration|\brc\b", ("registration aur RC status ke liye callback", "a callback about the registration and RC status")),
+                    (r"waiting|delivery", ("waiting period aur delivery ke liye sales team ka callback", "a callback from the sales team about waiting and delivery"))):
+        if re.search(rx, last or "", _I):
+            return why
+    return ("sales team se callback", "a callback from the sales team")
+
+
+def _last_sentence(text: str) -> str:
+    parts = [p for p in re.split(r"(?<=[.!?।])\s+", (text or "").strip()) if p]
+    return parts[-1] if parts else ""
+
+
 def flow_intent(text: str, last: str) -> str:
     """Which booking the turn asks for ("" if none): an insurance request ("insurance renew karwana hai", "claim karna
     hai"), a test drive, or a service. Used to start a flow, and to switch to another one mid-flow."""
@@ -2006,7 +3032,7 @@ def flow_intent(text: str, last: str) -> str:
     ins_q = bool(re.search(r"\?|\b(kya|kaise|kitna|kitne|kitni|kab|should|what|how|which)\b", low, _I))
     if ins and (BOOK_RE.search(low) or re.search(r"\b(renew\w*|renu\w*)\s+(?:karwa\w*|kara\w*|karna|karni|kar\s+do)", low, _I)) and not asks and not ins_q:
         return "insurance"
-    if TD_RE.search(low) and not ins:
+    if TD_RE.search(low) and not ins and not TD_NEG_RE.search(low):
         return "test_drive"
     if (SERVICE_RE.search(low) and (BOOK_RE.search(low) or SERVICE_TYPE_ALT.search(low)) and not PRICE_RE.search(low)
             and not LOC_RE.search(low) and not TIME_RE.search(low) and not WARRANTY_RE.search(low) and not ins):
@@ -2051,7 +3077,135 @@ def _brochure_turn(s, st: dict, text: str, low: str, models: list[str], last: st
     return r
 
 
+PART_RE = re.compile(r"\b(battery|batteri|tyres?|tires?|brake\w*|pads?|clutch|engine\s+oil|oil\s+change|filter|wiper\w*|bulb|"
+                     r"headlight|bumper|mirror|windshield|wind\s*screen|glass|ac\s+gas|gas\s+(?:bhar\w*|refill\w*|fill\w*)|coolant|spare\w*|parts?|labou?r)\b"
+                     r"|बैटरी|टायर|ब्रेक|क्लच|पार्ट", _I)
+OLD_MODEL_RE = re.compile(r"\b(corolla|altis|etios|liva|qualis|old\s+innova|purani\s+innova|innova\s+(?:old|purani)|"
+                          r"camry\s+(?:old|purani)|purani\s+(?:gaadi|car|model))\b|कोरोला|इटियोस", _I)
+LOCATION_SEND_RE = re.compile(r"\b(location|address|pata|map|number|contact)\b.{0,20}\b(whats\s*app|bhej\w*|send|share|do|dijiye|de\s+do)\b"
+                              r"|\bwhats\s*app\s+(?:kar|bhej)\w*|लोकेशन|पता\s*भेज", _I)
+
+
+def _dealer_by_slug(slug: str) -> dict | None:
+    return next((x for x in data().dealers if x.get("slug") == slug), None)
+
+
+def _context_answer(st: dict, text: str, low: str, models: list[str], en: bool) -> Reply | None:
+    """A short follow-up read in the conversation's context (service QA 2026-12-09 #4, #5, #6, #13):
+    a bare area in a service / insurance talk is THAT centre; a price with a part is a service estimate; an old model
+    in a service talk is serviced; a timing / "location WhatsApp kar do" after a centre's card is that centre."""
+    ctx = st.get("ctx")
+    words = len(low.split())
+    hit = find_area(text)
+    # "Taisor" right after the offers list: that car's offer (sales QA #7), not the model card
+    if models and len(models) == 1 and words <= 4 and st.get("last_kind") == "offers" and not is_question(low):
+        return offers_answer(models[:1], en)
+    # "7 saal ki" / "5 lakh down payment ho toh" right after an EMI answer: the same EMI again with that change
+    if (st.get("last_kind") == "emi" and not models and words <= 10
+            and (YEARS_RE.search(low) or DOWN_AMT_RE.search(low) or ZERO_DOWN_RE.search(low))):
+        prev = st.get("last_emi_text") or ""
+        prev = DOWN_AMT_RE.sub(" ", prev) if DOWN_AMT_RE.search(low) else prev
+        prev = YEARS_RE.sub(" ", prev) if YEARS_RE.search(low) else prev
+        st["_ctx_prefix"] = prev               # the next follow-up builds on this one
+        return emi_answer(prev + " " + text, find_models(prev) or (st.get("last_models") or [])[:1], en)
+    # a bare place after a service / insurance answer
+    if hit and words <= 6 and ctx in ("service", "insurance") and not TD_RE.search(low) and not PRICE_RE.search(low):
+        if ctx == "service":
+            r = _service_local(text + " service centre", en)
+        else:
+            r = _insurance_local(text + " insurance", en)
+        if r is not None:
+            return r
+    # a bare "kitna lagega / price kya hai iska" after a service, warranty or plan answer is about THAT, never the
+    # new-car price list (s11 pickup, s17 Smiles, s31 dent, s41 extended warranty, s43 spare part)
+    lk = st.get("last_kind") or ""
+    if (PRICE_RE.search(low) and not models and words <= 8 and not ONROAD_RE.search(low) and not EMI_RE.search(low)
+            and not _variant_words(low) and not TOP_RE.search(low) and not BASE_RE.search(low)):
+        if lk == "warranty":
+            return Reply("warranty_price", _pick(en, "Extended warranty ka exact plan aur price model aur gaadi ki age par depend karta hai; yeh sales team batati hai. Main sales team se call karwa doon?",
+                                                 "The extended warranty plan and price depend on the model and the car's age; the sales team quotes it. Shall I have them call you?"),
+                         "/contact", "Contact Us")
+        if ctx == "service" or lk.startswith(("service", "bodyshop", "free_service", "battery")):
+            what_hi, what_en = (("Smiles plan ki price model aur plan par depend karti hai", "The Smiles plan price depends on the model and the plan")
+                                if "smiles" in (st.get("last_text") or "").lower() else
+                                ("Iska exact kharcha model aur kaam par depend karta hai", "The exact cost depends on the model and the job"))
+            return Reply("service_price", _pick(en, f"{what_hi}; service advisor gaadi ki details dekh kar estimate dete hain. Service book kar doon?",
+                                                f"{what_en}; the service advisor gives the estimate from your car's details. Shall I book a service?"),
+                         "/service", "Toyota Car Services")
+    # "Glanza ki battery kitne ki hai": a part's cost is a service estimate, never the car's price (s26)
+    if PRICE_RE.search(low) and PART_RE.search(low) and not ONROAD_RE.search(low):
+        if BATTERY_RE.search(low):
+            return battery_cost_answer(en)
+        return Reply("service_price", _pick(en, "Parts aur kaam ka kharcha model aur kaam par depend karta hai, isliye exact estimate service advisor gaadi dekh kar dete hain. Service book kar doon?",
+                                            "Parts and labour cost depends on the model and the job, so the service advisor gives the exact estimate after seeing the car. Shall I book a service?"),
+                     "/service", "Toyota Car Services")
+    # old models are serviced too (s-QA #6): "Corolla Altis ki service hoti hai?"
+    if OLD_MODEL_RE.search(low) and (ctx == "service" or SERVICE_RE.search(low)) and not models:
+        return Reply("service_old_model", _pick(en, "Haan, hamare service centres purane Toyota models ki service bhi karte hain, jaise Corolla Altis, Etios aur purani Innova. Service book kar doon?",
+                                                "Yes, our service centres also service older Toyota models like the Corolla Altis, Etios and the older Innova. Shall I book a service?"),
+                     "/service", "Toyota Car Services")
+    # a centre's card was just shown: its timing / its location on WhatsApp (s-QA #13, D7)
+    dl = _dealer_by_slug(st.get("last_dealer") or "")
+    if dl and not hit and words <= 10:
+        if TIME_RE.search(low) or SUNDAY_RE.search(low):
+            return Reply("timing", dealer_timing_line(dl, text, en), f"/locations/{dl['slug']}", dl["name"], actions=connect_actions(dl))
+        if LOCATION_SEND_RE.search(low) or re.search(r"\b(exactly|exact)\s+kahan\b|kahan\s+(?:pe|par)\s+hai", low, _I):
+            return Reply("connect", _addr_phone_line(dl, en) + " " + _pick(en, "Neeche WhatsApp, Call aur Map ke button hain; WhatsApp par location wahin se mil jaayegi.",
+                                                                          "The WhatsApp, Call and Map buttons are below; you'll get the location on WhatsApp from there."),
+                         f"/locations/{dl['slug']}", dl["name"], actions=connect_actions(dl))
+    return None
+
+
+_SVC_KIND_RE = re.compile(r"^(service|svc_|job_status|duration|express|body|free_service|wash)", re.I)
+_INS_KIND_RE = re.compile(r"^(insurance|ins_|claim|ncb|renewal)", re.I)
+_SALES_KIND_RE = re.compile(r"^(model|price|test_drive|td_|variant|colours?|offers?|emi|feature|mileage|reco|compare|brochure|booking_amount|seater|onroad|price_onroad)", re.I)
+
+
 def turn(s, text: str, en: bool, persona: dict) -> Reply | None:
+    """One customer turn. Also keeps the conversation's context (sales / service / insurance) for the next turn:
+    a bare area, a price or a car name means different things in each (service QA 2026-12-09 #4)."""
+    st = state(s)
+    r = None
+    # "Call lagao" -> "kaunse showroom ko?" -> "Moti Nagar": dial it (owner 2026-12-10: never ask again once it is clear)
+    if st.get("last_kind") == "connect_which" and wants_call(st.get("last_text") or ""):
+        fr = dial_answer(text, en, prev=st.get("last_text") or "")
+        if fr is not None and fr.kind == "dial":
+            r = fr
+    if r is None:
+        r = _turn(s, text, en, persona)
+    if r is not None:
+        k = r.kind or ""
+        if _SVC_KIND_RE.search(k):
+            st["ctx"] = "service"
+        elif _INS_KIND_RE.search(k):
+            st["ctx"] = "insurance"
+        elif _SALES_KIND_RE.search(k):
+            st["ctx"] = "sales"
+        elif k in ("location", "timing", "connect", "connect_which", "dial") and _prefer(text) in ("service", "body"):
+            st["ctx"] = "service"            # "service centres kahan hain" -> "Okhla" is the Okhla service centre
+        st["last_kind"] = k
+        st["last_text"] = text
+        if k == "emi":
+            st["last_emi_text"] = (st.get("_ctx_prefix") or "") + " " + text
+        m = re.match(r"/locations/([\w-]+)$", r.path or "")
+        if m:
+            st["last_dealer"] = m.group(1)       # the centre whose card was shown: "kitne baje tak?" is about it
+        elif r.kind in ("location", "connect_which"):
+            st.pop("last_dealer", None)
+    else:
+        st.pop("last_kind", None)
+        low = norm(text)
+        if (SERVICE_RE.search(low) or PART_RE.search(low) or re.search(r"\b(repair|problem|kharab|awaaz|aawaz|noise|thanda\s+nahi|"
+                                                                          r"warning\s+light|check\s+engine|malfunction|light\s+aa\s+rahi|"
+                                                                          r"pick\s*-?\s*up|spare|leak\w*)\b", low, _I)) \
+                and not TD_RE.search(low):
+            st["ctx"] = "service"
+        elif INSURANCE_RE.search(low):
+            st["ctx"] = "insurance"
+    return r
+
+
+def _turn(s, text: str, en: bool, persona: dict) -> Reply | None:
     st = state(s)
     low = norm(text)
     models = find_models(text)
@@ -2059,8 +3213,10 @@ def turn(s, text: str, en: bool, persona: dict) -> Reply | None:
     flow = st.get("flow")
     # the car being talked about: this turn's, else the latest one named in the conversation (owner 2026-12-04:
     # "Glanza ... CNG ... iska brochure send kar dijiye" asked "kaunse model ka?")
+    st.pop("_ctx_prefix", None)
     if models:
         st["last_models"] = models
+        st["last_model_text"] = text
     elif not st.get("last_models"):
         for t in reversed((getattr(s, "transcript", None) or [])[-10:]):
             found = find_models(t.get("text") or "")
@@ -2079,7 +3235,7 @@ def turn(s, text: str, en: bool, persona: dict) -> Reply | None:
     # yes picks neither, so ask with the choices spelled out instead of the model's vague "thoda aur bataiye"
     if (not flow and not models and is_yes(text) and len(low.split()) <= 5 and not SERVICE_RE.search(low)
             and not TD_RE.search(low) and re.search(r"\b(car|gaadi|gadi|lene|leni|kharid\w*)\b.*\b(ya|or)\b.*\bservic\w*", norm(last or ""))):
-        return Reply("which_need", _pick(en, "Ji zaroor! Bataiye, nayi gaadi leni hai, test drive chahiye, ya apni gaadi ki service karwani hai? "
+        return Reply("which_need", _pick(en, "Bataiye, nayi gaadi leni hai, test drive chahiye, ya apni gaadi ki service karwani hai? "
                                              "Service mein scheduled service, express service, repair, body and paint, T-Gloss aur interior-exterior care sab hota hai.",
                                          "Sure! Are you looking to buy a new car, take a test drive, or get your car serviced? "
                                          "Service covers scheduled service, express service, repairs, body and paint, T-Gloss and interior-exterior care."))
@@ -2089,8 +3245,14 @@ def turn(s, text: str, en: bool, persona: dict) -> Reply | None:
         r = _brochure_turn(s, st, text, low, models, last, en, bro)
         if r:
             return r
+    if (not flow and TD_RE.search(low) and TD_NEG_RE.search(low) and not SERVICE_RE.search(low) and not INSURANCE_RE.search(low)
+            and not models and not is_question(low)):
+        return Reply("td_declined", _pick(en, "Koi baat nahi, test drive zaroori nahi hai. Bataiye, service, insurance ya kisi model ki jaankari, kismein madad karun?",
+                                          "No problem, a test drive isn't needed. Tell me, can I help with a service, insurance or details of a model?"))
+    carry = ""                                   # the customer's previous turn, when a "haan" starts a flow
+    ctx_models = list(st.get("last_models") or [])
     if not flow:
-        td = bool(TD_RE.search(low))
+        td = bool(TD_RE.search(low)) and not TD_NEG_RE.search(low)
         svc = bool(SERVICE_RE.search(low)) and bool(BOOK_RE.search(low) or SERVICE_TYPE_ALT.search(low)) and not PRICE_RE.search(low) \
             and not LOC_RE.search(low) and not TIME_RE.search(low) and not WARRANTY_RE.search(low) and not td
         # "haan" to "Test drive book karun?" / "Service book kar doon?" starts that flow
@@ -2107,7 +3269,7 @@ def turn(s, text: str, en: bool, persona: dict) -> Reply | None:
                 (qa_asks and (REG_RE.search(text or "") or turn_slots(text, last_asked=last).get("phone")))
                 or (qa_offer and is_yes(text) and len(low.split()) <= 6)):
             ins = True
-            text = text + " " + ("claim" if re.search(r"bodyshop advisor|body shop|surveyor|claim status|claim number", last, _I)
+            text = text + " " + ("claim" if re.search(r"bodyshop|body shop|surveyor|claim status|claim number|claim ke liye|for (?:the|your) claim", last, _I)
                                  else "renewal" if re.search(r"renew\w*|ncb|pichli policy|quote", last, _I) else "")
         if ins:
             td = svc = False
@@ -2120,11 +3282,15 @@ def turn(s, text: str, en: bool, persona: dict) -> Reply | None:
                         else "renewal" if re.search(r"renewal quote", last, _I)
                         else "claim" if re.search(r"bodyshop advisor", last, _I)
                         else "nayi policy" if re.search(r"nayi policy bhi|new policies too", last, _I) else "")
-            elif re.search(r"test\s+drive", last, _I):
+            # only an OFFER in the closing question counts: the greeting ("... car lene, test drive aur servicing mein
+            # madad ... kya madad karoon?") followed by "haan bhej do" started a test drive (2026-12-09 calls eval)
+            elif re.search(r"test\s+drive", _last_sentence(last), _I) and _last_sentence(last).rstrip().endswith("?"):
                 td = True
                 models = models or [k for k in find_models(last)][:1]
-            elif re.search(r"service\s+book", last, _I):
+                carry = _prev_user(s)
+            elif re.search(r"service\s+book", _last_sentence(last), _I) and _last_sentence(last).rstrip().endswith("?"):
                 svc = True
+                carry = _prev_user(s)
         if not (td or svc or ins) and re.search(r"complaint senior team tak|manager khud aapko call|complaint to the senior team", last, _I) \
                 and (turn_slots(text, last_asked=last).get("phone") or is_yes(text)):
             _start(st, "callback", [], text)
@@ -2136,8 +3302,18 @@ def turn(s, text: str, en: bool, persona: dict) -> Reply | None:
             st["step"] = _next_step(st)
             ack = _pick(en, f"Shukriya, number {spoken_phone(st['phone'])} note kar liya. ", f"Thanks, I've noted {spoken_phone(st['phone'])}. ") if st.get("phone") else ""
             return Reply("callback_" + st["step"], ack + _question(st, st["step"], en))
+        # owner rule: a "haan" after an offer starts that flow. "...team se call karwa doon?" (offers, EMI, waiting, CSD,
+        # on-road quote, registration status) went to the model, which said "note kar liya" with no number (2026-12-09)
+        ls0 = _last_sentence(last)
+        if (not (td or svc or ins) and is_yes(text) and not is_no(text) and len(low.split()) <= 6 and ls0.rstrip().endswith("?")
+                and CALL_OFFER_RE.search(ls0)):
+            _start(st, "callback", (st.get("last_models") or [])[:1], text)
+            st["why"] = _callback_why(last)
+            st["step"] = _next_step(st)
+            return Reply("callback_" + st["step"], _question(st, st["step"], en))
         ph0 = turn_slots(text, last_asked=last).get("phone")
-        if not (td or svc or ins) and ph0 and re.search(r"mobile number|number (?:kya|bata|share|de)|contact number|aapka number|your (?:mobile )?number", last, _I):
+        if not (td or svc or ins) and ph0 and (re.search(r"mobile number|number (?:kya|bata|share|de)|contact number|aapka number|your (?:mobile )?number", last, _I)
+                                               or CALL_OFFER_RE.search(_last_sentence(last))):     # rc62: "call back note karun?" -> "9876543210"
             kind0 = ("test_drive" if TD_RE.search(norm(last)) else
                      "insurance" if INSURANCE_RE.search(norm(last)) else
                      "service" if SERVICE_RE.search(norm(last)) or service_type(last) else "callback")
@@ -2148,6 +3324,19 @@ def turn(s, text: str, en: bool, persona: dict) -> Reply | None:
             st["step"] = _next_step(st)
             return Reply(f"{kind0}_{st['step']}", _pick(en, f"Shukriya, number {spoken_phone(ph0)} note kar liya. ",
                                                          f"Thanks, I've noted {spoken_phone(ph0)}. ") + _question(st, st["step"], en))
+        # "Fortuner hai" / "Hyryder hai DL8CAB1234" in a service or insurance talk is the customer's own car: that
+        # request starts with it, never the sales card and a test drive (service QA 2026-12-09 #6, s04 / s13 / i01)
+        ctx_showroom = ""
+        if (not (td or svc or ins) and models and st.get("ctx") in ("service", "insurance") and len(low.split()) <= 7
+                and not PRICE_RE.search(low) and not FEATURES_ASK_RE.search(low) and not COMPARE_RE.search(low)
+                and not (is_question(low) and not REG_RE.search(text or ""))):
+            if st["ctx"] == "service":
+                svc = True
+                dl0 = _dealer_by_slug(st.get("last_dealer") or "")
+                if dl0 and dl0["category"] in ("Service", "Bodyshop"):
+                    ctx_showroom = _short_area(dl0["area"])
+            else:
+                ins = True
         if ins:
             _start(st, "insurance", models, text)
         elif td and not (asks and re.search(r"\b(kya|kaise|how|what|documents?|licen[cs]e|kitni\s+der|duration|free|charge)\b", low, _I)):
@@ -2159,7 +3348,31 @@ def turn(s, text: str, en: bool, persona: dict) -> Reply | None:
         elif svc:
             _start(st, "service", models, text)
         else:
-            r = info_answer(text, en, models)
+            r = _context_answer(st, text, low, models, en)
+            if r is not None:
+                return r
+            # the car in context answers a follow-up that names none (sales QA 2026-12-09 #1); not in a service or
+            # insurance conversation, where "price" is a service estimate and "Innova" is the customer's own car
+            if (not models and ctx_models and st.get("ctx") not in ("service", "insurance") and len(low.split()) <= 14
+                    and ctx_car_ask(low)):
+                # the car's name goes in front so "VX ka price" finds the variant as "Crysta VX" would; the variant
+                # the customer named with the car ("Hycross VX hybrid" -> "EMI kitni banegi") too, unless this turn names one
+                pre = short_name(ctx_models[0])
+                if not _variant_words(low) and not find_variant(pre + " " + text, ctx_models[0]) and not TOP_RE.search(low) \
+                        and not BASE_RE.search(low):
+                    v0 = find_variant(st.get("last_model_text") or "", ctx_models[0])
+                    if v0:
+                        pre += " " + v0[0]
+                st["_ctx_prefix"] = pre
+                # a bare "hybrid top model" is that variant's price (sales QA #2)
+                ask = text + (" ka price" if (TOP_RE.search(low) or BASE_RE.search(low)) and not PRICE_RE.search(low)
+                              and not any(rx.search(low) for rx in (MILEAGE_RE, SEAT_RE, ENGINE_RE, FEATURES_ASK_RE, COLOUR_RE, AIRBAG_RE))
+                              and not EMI_RE.search(low) and not OFFER_RE.search(low) else "")
+                r = info_answer(pre + " " + ask, en, ctx_models[:1])
+                if r is not None and (r.kind in ("price_list", "lineup") or re.search(r"kaunse model|which model", r.line, _I)):
+                    r = None
+            if r is None:
+                r = info_answer(text, en, models)
             if (r is None and not models and st.get("last_models") and FOLLOW_ATTR_RE.search(low)
                     and not COMPETITOR_RE.search(low) and len(low.split()) <= 12):
                 r = info_answer(text, en, st["last_models"][:1])     # "aur iska boot space?" (2026-12-07 speed pass)
@@ -2167,28 +3380,38 @@ def turn(s, text: str, en: bool, persona: dict) -> Reply | None:
                 st["last_models"] = models or st.get("last_models", [])
             return r
         flow = st["flow"]
-        # fall through: first step of the new flow
-        slots = turn_slots(text, last_asked=last, known_name=st.get("name", ""))
-        for k in ("phone", "when"):
-            if slots.get(k):
-                st[k] = slots[k]
-        if flow == "insurance" and REG_RE.search(text or ""):
-            st["reg"] = re.sub(r"[\s-]", "", REG_RE.search(text).group(1)).upper()
-        if flow == "test_drive" and _showroom(text):
-            st["showroom"] = _showroom(text)
+        # fall through: first step of the new flow. Every detail of this turn is taken; a flow started by "haan" to an
+        # offer also takes what the customer said just before it (s50: "Fortuner DL1CAB9999 ki service kal Azadpur" ->
+        # centre card -> "haan" lost the car, number, day and centre)
+        if carry:
+            _capture(st, carry, norm(carry), find_models(carry), "", None, False)
+        _capture(st, text, low, models, last, None, asks)
+        if flow == "service" and carry and not st.get("service") and service_type(carry):
+            st["service"] = service_type(carry)
+        if flow == "service" and ctx_showroom and not st.get("showroom"):
+            st["showroom"] = ctx_showroom        # the centre whose card was just shown
+        st.pop("_phone_fixed", None)
+        if flow == "test_drive" and not st.get("model") and ctx_models:
+            st["model"] = ctx_models[0]          # "test drive book karni hai" right after the Hyryder answer
         st["step"] = _next_step(st)
-        intro = (_pick(en, "Ji zaroor, test drive book kar deti hoon. ", "Sure, I'll book a test drive for you. ") if flow == "test_drive"
-                 else _pick(en, "Ji zaroor, service book kar deti hoon. ", "Sure, I'll book the service for you. "))
+        # no "Ji zaroor" openers (QA 2026-12-09): the booking itself, then the one missing detail
+        intro = (_pick(en, "Test drive ki booking request bana rahi hoon. ", "Booking a test drive. ") if flow == "test_drive"
+                 else _pick(en, "Service ki booking request bana rahi hoon. ", "Booking a service. "))
+        if flow == "service":
+            intro = _service_intro(st, en) or intro
         if flow == "insurance":
             it = st.get("itype")
-            intro = {"claim": _pick(en, "Ji zaroor, claim mein poori madad hogi; gaadi Moti Nagar bodyshop par aati hai aur tie-up insurers ke saath repair cashless ho jaata hai. ",
-                                    "Sure, we'll help with the claim; the car comes to our Moti Nagar bodyshop and with tie-up insurers the repair is cashless. "),
-                     "renewal": _pick(en, "Ji zaroor, renewal ka quote insurance desk bhej degi. ", "Sure, the insurance desk will send you a renewal quote. "),
-                     "new": _pick(en, "Ji zaroor, nayi policy ka quote insurance desk bhej degi. ", "Sure, the insurance desk will quote a new policy for you. ")
-                     }.get(it, _pick(en, "Ji zaroor, insurance mein main madad karti hoon. ", "Sure, I'll help with your insurance. "))
+            intro = {"claim": _pick(en, "Claim mein poori madad hogi; gaadi Moti Nagar bodyshop par aati hai aur tie-up insurers ke saath repair cashless ho jaata hai. ",
+                                    "We'll help with the claim; the car comes to our Moti Nagar bodyshop and with tie-up insurers the repair is cashless. "),
+                     "renewal": _pick(en, "Renewal ka quote insurance desk bhej degi. ", "The insurance desk will send you a renewal quote. "),
+                     "new": _pick(en, "Nayi policy ka quote insurance desk bhej degi. ", "The insurance desk will quote a new policy for you. ")
+                     }.get(it, "")
         if flow == "test_drive" and st.get("model") and st["step"] != "model":
-            intro = _pick(en, f"Ji zaroor, {short_name(st['model'])} ki test drive book kar deti hoon. ",
-                          f"Sure, I'll book a test drive of the {short_name(st['model'])}. ")
+            where = _pick(en, f", {st['showroom']} showroom", f" at the {st['showroom']} showroom") if st.get("showroom") else ""
+            intro = _pick(en, f"{short_name(st['model'])} ki test drive{where} ki booking request bana rahi hoon. ",
+                          f"Booking a test drive of the {short_name(st['model'])}{where}. ")
+        elif flow == "test_drive" and st.get("showroom"):
+            intro = _pick(en, f"{st['showroom']} showroom mein test drive ho jaayegi. ", f"Sure, a test drive at the {st['showroom']} showroom. ")
         path = {"test_drive": ("/book-test-drive", "Book Test Drive"), "insurance": ("/insurance", "Insurance")}.get(
             flow, ("/service", "Toyota Car Services"))
         return Reply(f"{flow}_start", intro + _question(st, st["step"], en), *path)
@@ -2199,6 +3422,14 @@ def turn(s, text: str, en: bool, persona: dict) -> Reply | None:
         _reset(st)
         return Reply("booking_cancel", _pick(en, "Theek hai ji, request cancel kar di. Kabhi bhi zaroorat ho toh bata dijiye.",
                                              "Alright, I've cancelled the request. Just tell me whenever you need us."))
+    # "Thank you Neha, bahut help mili!" inside an open flow: a polite close and one short offer, not the step
+    # question again (avatar run 2026-12-09). The request stays open: a detail given next still continues it.
+    if (THANKS_RE.search(low) and len(low.split()) <= 10 and not re.search(r"\d{5,}", text or "")
+            and not (step == "confirm" and is_yes(text))):
+        what = {"service": "service booking", "insurance": "insurance request", "test_drive": "test drive booking",
+                "callback": "callback request", "brochure": "brochure request"}.get(st.get("flow"), "request")
+        return Reply("thanks_close", _pick(en, f"Aapka swagat hai! Aapki {what} abhi adhoori hai; jab chahein baaki detail bata dijiye, main aage bhej dungi.",
+                                           f"You're welcome! Your {what} isn't complete yet; share the remaining details whenever you like and I'll send it on."))
     if step == "confirm" and st["flow"] == "brochure":
         if is_yes(text) and not is_no(text):
             return _send_brochure(s, st, en)
@@ -2232,55 +3463,19 @@ def turn(s, text: str, en: bool, persona: dict) -> Reply | None:
                 return Reply("booking_fix", _pick(en, "Koi baat nahi. Bataiye, kya badalna hai: model, number, naam ya time?",
                                                   "No problem. What should I change: the model, number, name or time?"))
 
-    slots = turn_slots(text, last_asked=last, known_name=st.get("name", ""))
-    got = []
-    if slots.get("phone"):
-        st["phone"] = slots["phone"]; got.append("phone")
-    if slots.get("name") and (step in ("name", "fix", "confirm") or re.search(r"\b(naam|name)\b|नाम", low, _I)):
-        st["name"] = slots["name"]; got.append("name")
-    # an amount in lakh is a budget, never a slot time: "10se 12lakh ke bich me car bta do" was read as "10 se 1"
-    # o'clock, so the budget question was swallowed and the phone question repeated (owner 2026-12-07)
-    if slots.get("when") and not BUDGET_RE.search(low):
-        st["when"] = slots["when"]; got.append("when")
-    if models and st["flow"] == "test_drive" and (step in ("model", "fix", "confirm") or not st.get("model") or not asks):
-        st["model"] = models[0]; got.append("model")
-    elif models and st["flow"] == "brochure" and (step in ("model", "confirm") or not st.get("model")):
-        st["model"] = models[0]; got.append("model")
-    elif models and st["flow"] == "service" and not st.get("model"):
-        st["model"] = models[0]
-    if st["flow"] == "test_drive" and _showroom(text) and (step in ("when", "fix", "confirm") or "showroom" in low):
-        st["showroom"] = _showroom(text); got.append("showroom")
-    if st["flow"] == "insurance" and (step in ("itype", "fix") or not st.get("itype")):
-        t = insurance_type(text)
-        if t:
-            st["itype"] = t; got.append("itype")
-    if st["flow"] == "insurance":
-        m_reg = REG_RE.search(text or "")
-        if m_reg:
-            st["reg"] = re.sub(r"[\s-]", "", m_reg.group(1)).upper(); got.append("reg")
-        elif step == "reg" and re.search(r"\b(baad\s+mein|later|yaad\s+nahi|pata\s+nahi|nahi\s+pata|nahi\s+hai|skip|don'?t\s+know|not\s+sure)\b", low, _I):
-            st["reg"] = "-"; got.append("reg")
-    if st["flow"] == "service" and (step in ("service", "fix") or not st.get("service")):
-        t = service_type(text)
-        if t:
-            st["service"] = t; got.append("service")
-    if step == "name" and not st.get("name") and not got and not asks:
-        words = re.findall(r"[A-Za-zऀ-ॿ]+", text)
-        if 1 <= len(words) <= 3 and not re.search(r"\d", text) and not is_yes(text) and not is_no(text):
-            st["name"] = " ".join(w.title() if w.isascii() else w for w in words); got.append("name")
-    if step == "when" and not got and not asks and len(low.split()) <= 8 and not is_no(text):
-        st["when"] = text.strip().rstrip(".?!"); got.append("when")
+    # an amount in lakh is a budget, never a slot time (owner 2026-12-07); every detail of the turn, any order (_capture)
+    got = _capture(st, text, low, models, last, step, asks)
 
     want = flow_intent(text, last) if not got or got == ["model"] else ""
     if want and want != st["flow"]:
         _start(st, want, models, text)
         st["step"] = _next_step(st)
-        lead = {"insurance": (_pick(en, "Ji zaroor, claim mein poori madad hogi; gaadi Moti Nagar bodyshop par aati hai aur tie-up insurers ke saath repair cashless ho jaata hai. ",
-                                    "Sure, we'll help with the claim; the car comes to our Moti Nagar bodyshop and with tie-up insurers the repair is cashless. ")
+        lead = {"insurance": (_pick(en, "Claim mein poori madad hogi; gaadi Moti Nagar bodyshop par aati hai aur tie-up insurers ke saath repair cashless ho jaata hai. ",
+                                    "We'll help with the claim; the car comes to our Moti Nagar bodyshop and with tie-up insurers the repair is cashless. ")
                               if st.get("itype") == "claim" else
-                              _pick(en, "Ji zaroor, ab insurance ki baat karte hain. ", "Sure, let's do the insurance. ")),
-                "test_drive": _pick(en, "Ji zaroor, test drive book kar deti hoon. ", "Sure, I'll book a test drive. "),
-                "service": _pick(en, "Ji zaroor, service book kar deti hoon. ", "Sure, I'll book the service. ")}[want]
+                              _pick(en, "Ab insurance ki baat karte hain. ", "Now, the insurance. ")),
+                "test_drive": _pick(en, "Test drive ki booking request bana rahi hoon. ", "Booking a test drive. "),
+                "service": _service_intro(st, en) or _pick(en, "Service ki booking request bana rahi hoon. ", "Booking a service. ")}[want]
         path = {"test_drive": ("/book-test-drive", "Book Test Drive"), "insurance": ("/insurance", "Insurance")}.get(want, ("/service", "Toyota Car Services"))
         return Reply(f"{want}_start", lead + _question(st, st["step"], en), *path)
     if not got:
@@ -2288,7 +3483,19 @@ def turn(s, text: str, en: bool, persona: dict) -> Reply | None:
             _reset(st)
             return Reply("phone_refused", _pick(en, "Koi baat nahi ji, number dena zaroori nahi hai. Aap jab chahein 96431 01006 par call ya WhatsApp kar sakte hain. Aur kuch madad karun?",
                                                 "No problem, you don't have to share your number. You can call or WhatsApp 96431 01006 anytime. Anything else?"))
-        side = info_answer(text, en, models or ([st["model"]] if st.get("model") else []), in_flow=True)
+        # "koi aur option hai?" at the service-type question: the site's list, not a car recommendation
+        if step == "service" and re.search(r"\b(?:options?|aur\s+kya|kya\s+kya|kaun\s*kaun|kaunsi\s+services?)\b|विकल्प|ऑप्शन", low, _I):
+            side = services_list_answer(en, True)
+        else:
+            side = info_answer(text, en, models or ([st["model"]] if st.get("model") else []), in_flow=True)
+        if side and side.kind == "reco_ask" and st["flow"] != "test_drive":
+            side = None
+        # "kitna lagega" inside a service / insurance request is that job's cost, never the new-car price list (s31)
+        if side and side.kind in ("price_list", "price") and st["flow"] in ("service", "insurance") and not find_models(text):
+            body = st.get("service") and _SERVICE_KEY_BY_NAME.get(st["service"][0]) == "body_paint"
+            side = Reply("service_price", _pick(en, "Exact estimate gaadi dekh kar " + ("body shop" if body else "service advisor") + " deta hai; kaam aur model par depend karta hai.",
+                                                "The exact estimate comes after the " + ("body shop" if body else "service advisor") + " sees the car; it depends on the job and the model."),
+                         "/service", "Toyota Car Services")
         if side and side.kind not in ("model",):
             st["step"] = _next_step(st) if step != "fix" else "confirm"
             q = _question(st, st["step"], en)
@@ -2297,7 +3504,7 @@ def turn(s, text: str, en: bool, persona: dict) -> Reply | None:
                              side.path, side.title, actions=side.actions)
             return Reply(side.kind, first_sentences(side.line, 2 if not side.line.rstrip().endswith("?") else 1).rstrip() + " " + q,
                          side.path, side.title, actions=side.actions)
-        if step == "phone" and re.search(r"\d", text):
+        if step == "phone" and len(re.findall(r"\d", text or "")) >= 5:     # "3 saal ka chahiye" is no bad number (i17)
             return Reply("phone_again", _pick(en, "Mobile number 10 digit ka bata dijiye, jaise 98123 45678.", "Please share a 10-digit mobile number."))
         if asks or len(low.split()) > 6:
             return None        # the model answers; the step question follows (step_question)
@@ -2305,11 +3512,15 @@ def turn(s, text: str, en: bool, persona: dict) -> Reply | None:
 
     st["step"] = _next_step(st)
     ack = ""
-    if "phone" in got and st["step"] != "confirm":
+    if "phone" in got and st.pop("_phone_fixed", None):
+        ack = _pick(en, f"Number theek kar diya, {spoken_phone(st['phone'])}. ", f"Corrected the number to {spoken_phone(st['phone'])}. ")
+        if st["step"] == "confirm":
+            ack = ""                              # the read-back says the new number
+    elif "phone" in got and st["step"] != "confirm":
         ack = _pick(en, f"Shukriya, number {spoken_phone(st['phone'])} note kar liya. ", f"Thanks, I've noted {spoken_phone(st['phone'])}. ")
     elif "name" in got and st["step"] != "confirm":
         ack = _pick(en, f"Shukriya {st['name']} ji. ", f"Thank you, {st['name']}. ")
-    elif "model" in got and st["step"] != "confirm" and st["flow"] != "brochure":
+    elif "model" in got and st["step"] != "confirm" and st["flow"] == "test_drive":
         ack = _pick(en, f"{short_name(st['model'])}, bahut badhiya choice. ", f"The {short_name(st['model'])}, great choice. ")
     elif "reg" in got and st["step"] != "confirm" and st.get("reg") != "-":
         ack = _pick(en, f"Gaadi number {st['reg']} note kar liya. ", f"Noted the car number {st['reg']}. ")

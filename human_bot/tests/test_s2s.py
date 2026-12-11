@@ -76,7 +76,7 @@ class S2S(unittest.TestCase):
         sess = seen["body"]["session"]
         self.assertEqual(sess["model"], rt_voice.S2S_MODEL)
         self.assertEqual(sess["audio"]["output"]["voice"], "marin")
-        self.assertEqual([t["name"] for t in sess["tools"]], ["toyota_answer", "kb_search", "book_request"])
+        self.assertEqual([t["name"] for t in sess["tools"]], ["toyota_answer", "initiate_phone_call", "kb_search", "book_request"])
         self.assertTrue(sess["audio"]["input"]["turn_detection"]["interrupt_response"])
         ins = sess["instructions"]
         self.assertIn("call toyota_answer", ins)
@@ -240,6 +240,6 @@ class S2SPageNav(unittest.TestCase):
     def test_card_opens_the_page(self):
         js = (ROOT / "web" / "s2s.js").read_text(encoding="utf-8") if "ROOT" in globals() else \
             (Path(__file__).resolve().parents[1] / "web" / "s2s.js").read_text(encoding="utf-8")
-        self.assertIn("H.showPage(nv)", js)
+        self.assertIn("H.showPage(d.navigate)", js); self.assertIn("H.showActions(d.actions)", js)
         html = (Path(__file__).resolve().parents[1] / "web" / "embed.html").read_text(encoding="utf-8")
         self.assertIn("setStatus, showPage,", html)

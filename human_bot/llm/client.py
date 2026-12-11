@@ -1564,13 +1564,14 @@ class ToyotaOfflineBrain(OfflineBrain):
             lo, _ = toyota.data().range_of(k)
             fu = toyota._names_list(list(m.get("fuel_types") or []), en)
             return self._no_question(pick(
-                f"{nm} ke baare mein yeh detail main team se confirm karke batati hoon. Waise {nm} {m.get('seating_capacity')}-seater "
+                f"{nm} ki yeh detail abhi mere paas nahi hai, sales team call par bata degi. Waise {nm} {m.get('seating_capacity')}-seater "
                 f"{m.get('body_type')} hai, {fu} mein, aur ex-showroom Delhi {toyota.rupees(lo, False)} se shuru hoti hai. Test drive book karun?",
-                f"I'll confirm that detail about the {nm} with the team. Meanwhile, the {nm} is a {m.get('seating_capacity')}-seater "
+                f"I don't have that detail about the {nm}; the sales team can give it on a call. Meanwhile, the {nm} is a {m.get('seating_capacity')}-seater "
                 f"{m.get('body_type')} in {fu}, starting at {toyota.rupees(lo, True)} ex-showroom Delhi. Shall I book a test drive?"))
         return self._no_question(pick(
-            "Yeh detail main team se confirm karke batati hoon. Tab tak bataiye, aap kaunsi Toyota dekh rahe hain ya service ke liye pooch rahe hain?",
-            "I'll confirm that with the team. Meanwhile, which Toyota are you looking at, or is it about a service?"))
+            # 2026-12-09 QA: no "main confirm karke batati hoon" promise, no service question in a sales chat
+            "Yeh detail abhi mere paas nahi hai; sahi team call back par bata degi. Kya main team se aapko call karwa doon?",
+            "I don't have that detail; the right team can give it on a call back. Shall I have the team call you?"))
 
 
 def offline_brain(persona: dict | None = None) -> OfflineBrain:

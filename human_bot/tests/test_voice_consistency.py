@@ -180,8 +180,12 @@ class CardPlaysOneVoice(unittest.TestCase):
         cls.src = EMB.read_text(encoding="utf-8")
 
     def test_no_rate_or_pitch_on_the_speaker(self):
-        for pat in (r"(SPK\.el|\ba)\.playbackRate\s*=", r"preservesPitch", r"\.detune\b", r"defaultPlaybackRate"):
-            self.assertIsNone(re.search(pat, self.src), pat)
+        # 2026-12-10 owner "bahut fast bolti hai, thoda dheere": ONE fixed rate for every clip (CLIP_RATE, pitch kept),
+        # so it is still one voice; never a per-clip rate or a pitch change
+        for m in re.finditer(r"(SPK\.el|\ba)\.(?:default)?[pP]laybackRate\s*=\s*([^;]+);", self.src):
+            self.assertEqual(m.group(2).strip(), "CLIP_RATE", m.group(0))
+        self.assertIn("a.preservesPitch = true", self.src)
+        self.assertIsNone(re.search(r"\.detune\b", self.src))
 
     def test_every_video_element_is_muted_except_the_live_stream(self):
         tags = re.findall(r"<video\s[^>]*>", self.src)          # real elements (a bare "<video>" is in comments)

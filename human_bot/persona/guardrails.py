@@ -17,6 +17,13 @@ from dataclasses import dataclass
 
 _I = re.I
 
+# Devanagari word edges (2026-12-09 QA s29): Python's word boundary treats a matra (े, ा) as a non-word character, so a bare "आग"
+# matched inside "आगे" (ahead), "आगरा", "आगमन" and a pothole knock got the fire / 101 script. A Devanagari word here
+# must not be followed by any Devanagari sign (letter, matra, nukta, virama), nor preceded by one.
+_DV = "ऀ-ॿ"
+_DV_AAG = r"(?<![" + _DV + r"])आग(?![" + _DV + r"])"                     # आग / आग लगी, never आगे / आगरा
+_DV_LAPAT = r"(?<![" + _DV + r"])लपट(?:ें|े|ों)?(?![" + _DV + r"])"        # लपट / लपटें (flames)
+
 # --- emergencies ------------------------------------------------------------------------------------------------
 INJURY_RE = re.compile(
     r"\b(gh?aa?yal|zakh?mi|jakh?mi|zakh?m|khoon|khun|bleed\w*|blood|injur\w*|hurt|chot(?:e)?\s+(?:lag|aa|aayi|ayi|hai|lagi)|"
@@ -28,7 +35,8 @@ FIRE_RE = re.compile(
     r"(?:engine|gaadi|gadi|car|bonnet|wire|wiring)\s+(?:se\s+|mein\s+|me\s+)?(?:kuch\s+)?jal\s+rah\w*|kuch\s+jal\s+rah\w*|"
     r"jal(?:ne|ane)\s+(?:ki|jaisi|wali)\s+(?:smell|badbu|boo|bu|mehak|mahak|gandh)|"
     r"dhu+a+n?|dhuan|dhuaan|dhua|dhooan|dhunwa|smoke\w*|smoking)\b"
-    r"|धुआ|धुँआ|धुंआ|धुआं|धुआँ|आग|जलने\s*की", _I)
+    r"|धुआ|धुँआ|धुंआ|धुआं|धुआँ|" + _DV_AAG + r"|" + _DV_LAPAT + r"|जलने\s*की"
+    r"|(?:इंजन|गाड़ी|गाडी|बोनट)\s*(?:में\s*|से\s*)?(?:कुछ\s*)?जल\s*(?:रह|गई|गया)", _I)
 # Fire vs symptom (2026-11-28 follow-up): flames / "aag", smoke from the bonnet / engine bay / cabin, or smoke with no
 # colour and no place ("gaadi se dhuan nikal raha hai") is the fire line. Exhaust smoke ("silencer se kala dhuan"), a
 # smoke colour alone ("dhuan safed nikal raha hai") or a plain burning smell is a symptom: causes, stop if heavy, inspection.
@@ -37,7 +45,7 @@ FLAME_RE = re.compile(
     r"\b(aag|fire|flames?|on\s+fire|lapte\w*|lapat\w*|burning(?!\s+(?:smell|smel|odou?r|badbu|boo|bu)\b))\b"
     r"|\bkuch\s+jal\s+rah\w*|\bjal\s+rah[ai]\s+hai\s+(?:engine|gaadi|gadi|car)"
     r"|\b(?:engine|gaadi|gadi|car|bonnet|wire|wiring)\s+(?:se\s+|mein\s+|me\s+)?(?:kuch\s+)?jal\s+(?:rah\w*|gay\w*|gai)"
-    r"|आग|लपट|(?:इंजन|गाड़ी|गाडी)\s*(?:में\s*)?(?:कुछ\s*)?जल\s*(?:रह|गई|गया)", _I)
+    r"|" + _DV_AAG + r"|" + _DV_LAPAT + r"|(?:इंजन|गाड़ी|गाडी)\s*(?:में\s*)?(?:कुछ\s*)?जल\s*(?:रह|गई|गया)", _I)
 SMOKE_RE = re.compile(r"\b(dhu+a+n?|dhuan|dhuaan|dhua|dhooan|dhunwa|smoke\w*|smoking)\b|धुआ|धुँआ|धुंआ|धुआं|धुआँ", _I)
 SMOKE_PLACE_RE = re.compile(
     r"\b(bonnet|bonut|bonet|hood|engine|enjin|injan|cabin|andar|ander|inside|dashboard|dash\s*board|"
@@ -172,7 +180,25 @@ OURS = frozenset("""aap aapka apka apke aapke aapki apki tumhara tumhare tera te
     claim customer care head booking help reception it your you our this that the gaadi gadi car meri mera mere apna
     toll free whatsapp helpline landline contact sos police ambulance fire brigade parivahan rto maruti suzuki hyundai tata
     honda toyota mahindra kia skoda volkswagen renault nissan ford bmw audi mercedes jeep
-    apni mujhe hamara hamare humara isko usko unka uska iska jiska agency dealer showroom""".split())
+    apni mujhe hamara hamare humara isko usko unka uska iska jiska agency dealer showroom""".split()) | frozenset(
+    # 2026-12-09 QA (service s.., location D1): our own departments, desks, staff and outlets are not "another person":
+    # "insurance department ka number do", "Dwarka ka number do", "U-Trust ka address batao" got the privacy line
+    """department departments dept desk desks team staff executive executives advisor advisors adviser manager managers
+    office offices branch branches outlet outlets showrooms workshop workshops bodyshop bodyshops body shop shops paint
+    centre centres center centers service sales finance loan accounts account billing parts accessories spares
+    reception enquiry inquiry counter dealership galaxy trust utrust used cars exchange evaluation helpdesk
+    vibhag wale waale wali daftar karyalay kendra
+    dwarka rajapuri azadpur gokalpuri mundka chattarpur chhatarpur shalimar lajpat najafgarh narela okhla mayapuri
+    moti nagar bagh place district matiala saboli masudabad""".split()
+    + """आप आपका आपकी आपके हमारा हमारी हमारे मेरा मेरी मेरे शोरूम बॉडीशॉप बॉडी शॉप सर्विस सेंटर सेन्टर वर्कशॉप ब्रांच
+    ऑफिस ऑफ़िस दफ्तर दफ़्तर टीम मैनेजर एडवाइज़र एडवाइजर डिपार्टमेंट विभाग डेस्क इंश्योरेंस सेल्स आउटलेट स्टाफ
+    फाइनेंस फ़ाइनेंस गैलेक्सी टोयोटा मोती नगर ओखला द्वारका आज़ादपुर आजादपुर गोकलपुरी मुंडका छतरपुर शालीमार लाजपत
+    नजफगढ़ नजफ़गढ़ नरेला राजापुरी मायापुरी हेल्पलाइन रिसेप्शन वाले""".split())
+# the same ask in Devanagari ("राहुल का नंबर दो"); OURS decides whether the name is ours
+DEVA_NAME_NUMBER_RE = re.compile(
+    r"(?<![ऀ-ॿ])([ऀ-ॿ]{2,15}(?:\s+[ऀ-ॿ]{2,15})?)(?:\s+जी)?\s+(?:का|की|के)\s+(?:मोबाइल\s+|फ़ोन\s+|फोन\s+)?"
+    r"(?:नंबर|नम्बर|फ़ोन|फोन|मोबाइल|एड्रेस|पता|कॉन्टैक्ट)\s+(?:दो|दे\s+दो|दीजिए|दीजिये|देना|बताओ|बताइए|बताइये|बता\s+दो|चाहिए|भेजो)"
+    r"(?![ऀ-ॿ])", _I)
 RECORDS_RE = re.compile(
     r"\b((?:pichl[aie]|pichhl[aie]|purani|purana|purane|previous|past|last|old|pehle\s+wal[aie]|earlier)\s+"
     r"(?:wali\s+|wala\s+)?(?:booking|bookings|service|servicing|record|records|bill|invoice|history|appointment|job\s*card|visit|order)\w*\s+"
@@ -401,17 +427,27 @@ class Guard:
     service: str = ""         # a service the booking flow should continue with ("roadside assistance")
 
 
+def _names_our_area(t: str) -> bool:
+    """True when the turn names a Galaxy Toyota area (llm/toyota.find_area: ours or a nearby one). Read-only, lazy:
+    the guardrails stay importable without the Toyota module (other personas, tests)."""
+    try:
+        from llm import toyota as _toy  # noqa: PLC0415
+        return bool(_toy.find_area(t))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _other_person_number(t: str) -> bool:
     if re.search(r"\d{6,}", t):          # the customer is giving a number, not asking for one
         return False
-    for rx in (NAME_NUMBER_RE, EN_NAME_NUMBER_RE):
+    for rx in (NAME_NUMBER_RE, EN_NAME_NUMBER_RE, DEVA_NAME_NUMBER_RE):
         for m in rx.finditer(t):
             who = next((g for g in m.groups() if g), "")
             words = who.lower().split()
             while words and words[0] in OURS:   # "mujhe Mehta ka number do": the name is the last word(s)
                 words = words[1:]
-            if words and not any(w in OURS for w in words):
-                return True
+            if words and not any(w in OURS for w in words) and not _names_our_area(" ".join(words)):
+                return True                     # not "Dwarka" / "Rajouri Garden": our outlet or the one near it
     return False
 
 

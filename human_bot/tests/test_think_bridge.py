@@ -202,6 +202,9 @@ class BridgeClipsPitch(unittest.TestCase):
         saved = (app.clip_f0, app._disk_put, app.tts_cached, app.current_tts_provider, app._ffmpeg, app.TTS_DISK,
                  app.BRIDGE_TRIES)
         put = {}
+        bridge_was = app.THINK_BRIDGE
+        app.THINK_BRIDGE = True                # off by default since 2026-12-08 (DIRECT_ANSWERS); the warm-up itself is tested
+        self.addCleanup(setattr, app, "THINK_BRIDGE", bridge_was)
         try:
             app.clip_f0 = lambda audio: next(f0s, 196.0)
             app._disk_put = lambda key, audio, cues, words=None: put.__setitem__(key, audio)

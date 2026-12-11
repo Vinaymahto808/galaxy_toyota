@@ -196,6 +196,15 @@ from llm import hindi_script  # noqa: E402
 from llm import toyota  # noqa: E402  (Galaxy Toyota data answers + booking flows)
 NAV_ON = os.getenv("HUMAN_BOT_NAV", "1").strip().lower() not in ("0", "false", "no", "off")    # "page dikhao" navigation
 _RT_COMPARE_RE = re.compile(r"\b(?:vs|versus|compare\w*|comparison|muqabla|mukabla)\b|तुलना", re.I)
+_TEL_RE = re.compile(r"^tel:\+91[6-9]\d{9}$")
+
+
+def safe_action(a) -> bool:
+    """An on-screen button the card may show: an https link, or a call to an Indian mobile number (tel:+91...)."""
+    h = str((a or {}).get("href", "")) if isinstance(a, dict) else ""
+    return h.startswith("https://") or bool(_TEL_RE.match(h))
+
+
 # S2S card: "new car leni hai" / "nayi gaadi dekhni hai" -> the site's car line-up (/toyota-cars)
 _RT_NEWCAR_RE = re.compile(r"\b(?:new|nayi|nai|naya|nyi)\s+(?:car|cars|gaadi|gadi|gaddi|vehicle)\b|\b(?:car|gaadi|gadi)\s+(?:leni|lena|kharid\w*|"
                            r"buy)\b|\bbuy\s+(?:a\s+)?(?:car|toyota)\b|\b(?:all|saari|sari|kaun\s*kaun\s*si)\s+(?:cars|gaadiyan|gaadi)\b"
@@ -825,8 +834,10 @@ def to_devanagari_mixed(text: str) -> str:
     stretch is converted on its own (to_devanagari leaves any text with Devanagari in it untouched)."""
     if not text:
         return text
-    return re.sub(r"[^ऀ-ॿ]+", lambda m: hindi_script.to_devanagari(m.group(0))
-                  if re.search(r"[A-Za-z]", m.group(0)) else m.group(0), text)
+    out = re.sub(r"[^ऀ-ॿ]+", lambda m: hindi_script.to_devanagari(m.group(0))
+                 if re.search(r"[A-Za-z]", m.group(0)) else m.group(0), text)
+    # "सुबह 9:30 am to 7:30 pm तक": the converted time brings its own सुबह / शाम / तक (2026-12-09 QA)
+    return re.sub(r"(सुबह|दोपहर|शाम|रात|तक)(\s+)\1(?![ऀ-ॿ])", r"\1", out)
 
 
 _PLACEHOLDER_RE = re.compile(r"\{\s*(phone|number|mobile|name|model|car)\s*\}|<\s*(phone|number|name)\s*>|\[\s*(phone|number|name)\s*\]", re.I)
@@ -1022,6 +1033,8 @@ def vary_repeat(text: str, said: list[str], en: bool) -> str:
         return " ".join(keep)
     first = next(x for x, r in zip(sents, rep) if r)
     w0 = (first.split() or [""])[0].strip(",").lower()
+    if w0 in ("jaisa", "as"):                 # already a repeat lead: never "Jaisa maine abhi bataya, jaisa maine ..."
+        return text
     if w0 in ("ji", "hum", "hamare", "hamara", "hamari", "aap", "aapki", "aapka", "yeh", "ye", "iske", "isme", "ismein", "price",
               "payment", "pickup", "the", "we", "our", "it", "this", "you", "your", "full", "har", "sabhi"):
         first = first[:1].lower() + first[1:]
@@ -1182,6 +1195,83 @@ def kb_row_match(text: str, hits: list[dict], en: bool, persona: dict | None = N
 
 
 _TRANSLATION_RE = re.compile(r"\s*\b(?:English|Hinglish|Hindi|Translation)\s*:\s*")
+
+
+# Owner rule (2026-12-09 QA): never "note kar liya / book ho gaya / team ko bata diya" without the data. The model said
+# "Aapka number note kar liya hai" and "मैं note कर रही हूँ, team आपको कॉल करेगी" with no number anywhere in the call.
+FALSE_NOTED_RE = re.compile(
+    r"\bnote\s+(?:kar|kr)\s*(?:liya|li|liye|lee|le\s+li|rahi|raha|leti|lungi|diya|di|ti|ungi|wa\w*)\b|\bnote\s+karwa\w*"
+    r"|(?:note|नोट)\s*(?:कर|kar|करवा)\s*(?:लिया|ली|रही|लेती|ली\s*है|ती|ूंगी|ूँगी|li|liya|rahi|leti)"
+    r"|\binform\s+kar\s*(?:diya|di|deti|dungi)\b|इन्फॉर्म\s*कर|inform\s+कर"
+    r"|\b(?:technician|manager)\s+(?:khud\s+|dubara\s+|aapko\s+)*(?:check\s+karega|call\s+karenge|call\s+karega)"
+    r"|\b(?:book|booked)\s+(?:ho\s+gay\w*|kar\s+di\w*|ho\s+chuk\w*)|बुक\s*(?:हो\s*गय|कर\s*दी|कर\s*दिया)"
+    r"|\brequest\s+(?:bhej|send)\s*(?:di|diya|kar\s+di)\b|\bI(?:'ve|\s+have)\s+(?:noted|booked|scheduled|passed\s+(?:it|this|your))"
+    r"|\b(?:your|the)\s+(?:number|details)\s+(?:is|are|has\s+been|have\s+been)\s+noted"
+    r"|(?:team|टीम)\s*(?:ko|को)\s*(?:bata|बता)\s*(?:di|diya|deti|dungi|doongi|दिया|दी|देती|दूंगी|दूँगी)", re.I)
+_CLAIM_WORD_RE = re.compile(r"note|नोट|book|बुक|bata|बता|request|schedul|passed|number|नंबर|team|टीम|detail", re.I)
+NEED_NUMBER_LINE = ("Abhi mere paas aapka number nahi hai; apna 10 digit mobile number bata dijiye, team usi par call karegi.",
+                    "I don't have your number yet; please share your 10-digit mobile number and the team will call you on it.")
+
+
+def session_has_phone(s, user_text: str = "") -> bool:
+    """A mobile number this call already gave (Toyota flow state, the booking slots, or this very turn)."""
+    tg = getattr(s, "tg", None) or {}
+    if tg.get("phone") or (getattr(s, "bk", None) or {}).get("phone"):
+        return True
+    return bool(re.search(r"(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?!\d)", user_text or ""))
+
+
+def no_false_noted(tokens, en: bool):
+    """The model's sentences, with a claim of having noted / booked / passed on something replaced (once) by the ask
+    for the number: said only when no number is known (session_has_phone)."""
+    # The text streams through as it comes (FIRST_CHUNK_EARLY needs the first clause early); only once the current
+    # sentence holds a word a claim is made of ("number", "note", "team", "book") is the rest of it held to its end.
+    buf, done, replaced = "", 0, False      # buf: the current sentence; done: how much of it was already passed on
+
+    def fix(sent: str, done_n: int) -> str:
+        nonlocal replaced
+        if not FALSE_NOTED_RE.search(sent):
+            return sent[done_n:]
+        if replaced:
+            return ""
+        replaced = True
+        if done_n:
+            # part of this sentence already went out ("Aapka mobile" ...): close it before the claim, so it never
+            # reads "Aapka mobileAbhi mere paas ..." (2026-12-09 eval ser-279, i03)
+            m = FALSE_NOTED_RE.search(sent)
+            head = sent[done_n:m.start()]
+            cut = max(head.rfind(","), head.rfind(";"))
+            if cut >= 0 and len(head[cut + 1:].split()) <= 4:
+                head = head[:cut]                # "..., main" / "..., मैं": the claim's own clause goes
+            head = head.rstrip(" ,;:-—")
+            asked = (re.search(r"number|नंबर|नम्बर", sent[:m.start()], re.I)
+                     and re.search(r"\b(de|bata|share|dijiye|do)\b|दे|बता", sent[:m.start()], re.I))
+            return (head + ". " if head.strip() else ". ") + ("" if asked else NEED_NUMBER_LINE[1 if en else 0] + " ")
+        return NEED_NUMBER_LINE[1 if en else 0] + " "
+
+    for tok in tokens:
+        if not isinstance(tok, str):
+            if buf[done:]:
+                yield fix(buf, done)
+            buf, done = "", 0
+            yield tok
+            continue
+        buf += tok
+        while True:
+            m = re.search(r"[.?!।](\s+|$)", buf)
+            if not m or (m.end() == len(buf) and not m.group(1)):
+                break
+            out = fix(buf[:m.end()], done)
+            buf, done = buf[m.end():], 0
+            if out:
+                yield out
+        if buf[done:] and not _CLAIM_WORD_RE.search(buf):
+            yield buf[done:]
+            done = len(buf)
+    if buf[done:]:
+        out = fix(buf, done)
+        if out:
+            yield out
 
 
 def drop_translation(tokens):
@@ -1365,7 +1455,10 @@ def static_pieces(text: str, persona: dict, language: str, female: bool, max_wor
     if m:
         opener, buf = m.group(1), buf[m.end(1):].lstrip(" ,!")
         word = opener.lower().strip(" ,!")
-        out.append((EN_OPENER.get(word, word.capitalize()) + opener[-1]) if en else cached_opener(opener, persona))
+        if DIRECT_ANSWERS:
+            buf = buf[:1].upper() + buf[1:]
+        else:
+            out.append((EN_OPENER.get(word, word.capitalize()) + opener[-1]) if en else cached_opener(opener, persona))
     cut = split_first_phrase(buf)
     if cut:
         head, buf = cut
@@ -1570,6 +1663,23 @@ SLOW_LINES = ("Maaf kijiye, network thoda slow chal raha hai. Kya aap ek baar ph
 # Hard cap on one /chat turn before its first sentence: past it the graceful line above is said (2026-11: a turn
 # during an internet/DNS outage gave no answer for ~70 s).
 TURN_HARD_S = float(os.getenv("HUMAN_BOT_TURN_HARD_S", "8"))
+# /rt/tool: the website knowledge lookup gets this long, then the tool answers without it (S2S, 2026-12-09)
+RT_KB_TIMEOUT_S = float(os.getenv("HUMAN_BOT_RT_KB_TIMEOUT_S", "1.2"))
+import concurrent.futures as _cf  # noqa: E402
+_RT_KB_POOL = _cf.ThreadPoolExecutor(max_workers=4, thread_name_prefix="rt-kb")
+# "dusra model batao", "koi aur gaadi", "another car": not the car talked about earlier (toyota_answer, 2026-12-10)
+RT_OTHER_CAR_RE = re.compile(r"\b(dusr\w*|doosr\w*|dusre|aur\s+koi|koi\s+aur|another|other|different|alag|baaki|baki|"
+                             r"aur\s+(?:kaun|kon)\w*|which\s+(?:car|model))\b|दूसर|और\s*कोई|कोई\s*और|अलग|बाकी", re.I)
+
+
+def rt_say(text: str) -> str:
+    """What S2S says from a fixed answer: its first one or two sentences, the closing offer question dropped."""
+    from llm.toyota import first_sentences  # noqa: PLC0415
+    sents = [x for x in re.split(r"(?<=[.?!])\s+", (text or "").strip()) if x]
+    if len(sents) > 1 and sents[-1].endswith("?"):
+        sents = sents[:-1]
+    return first_sentences(" ".join(sents), 2)
+
 
 # THINKING BRIDGE 2026-12-07 (owner: "thinking me time le rhi h, response late aa raha h, speed kro"). A turn the model
 # answers had 2.4-3.6 s between the customer's last word and her answer (kb ~0.4-0.6 s + first token ~0.7-1.3 s + a
@@ -1579,7 +1689,10 @@ TURN_HARD_S = float(os.getenv("HUMAN_BOT_TURN_HARD_S", "8"))
 # repeats the turn's backchannel ("haan ji" -> not "Haan ji, batati hoon."); the model's own opener after it is dropped
 # ("Acha, ..." after "Acha, ek minute." would be said twice). Clips are rendered at start-up and picked for pitch
 # (warm_bridge_clips). It is part of what she said (transcript, captions), not of the model's history.
-THINK_BRIDGE = os.getenv("HUMAN_BOT_THINK_BRIDGE", "1").strip().lower() not in ("0", "false", "no", "off")
+# 2026-12-08 owner: "haan, accha ji, theek hai, dekh/soch rahi hoon ... ye sab nahi, direct answer". DIRECT_ANSWERS (default on)
+# drops the backchannel before her answer, every opening interjection of the answer and the thinking bridge.
+DIRECT_ANSWERS = os.getenv("HUMAN_BOT_DIRECT", "1").strip().lower() not in ("0", "false", "no", "off")
+THINK_BRIDGE = os.getenv("HUMAN_BOT_THINK_BRIDGE", "0" if DIRECT_ANSWERS else "1").strip().lower() not in ("0", "false", "no", "off")
 # Timing (headless card, 2026-12-07): the card speaks the turn's backchannel ("samajh gayi", ~1-2 s with its padding)
 # when no sentence has arrived BC_HOLD_MS (350 ms) after it; a bridge at "route + 350 ms" (~0.45 s) came after it, and
 # "samajh gayi" + "Ek second, dekh leti hoon." (2.2 s of fillers) pushed her answer back ~0.6 s. The bridge is now due
@@ -2621,7 +2734,8 @@ def tts_get_or_make(text: str, voice: str | None = None, wait_s: float = 30.0, e
 
 # An opening interjection followed by a comma and more text: "Acha, ", "Haan ji, ", "Bilkul, ". Only matched once
 # per turn, only when text follows (so a bare "Acha" sentence is left to the normal splitter).
-_OPENER = re.compile(r"^\s*((?:haan ji|ji haan|haan|acha|achha|accha|bilkul|theek hai|dekhiye|arre|right|okay|samajh gayi)[,!])\s+\S", re.I)
+# (?!...): the dial line keeps its "Ji bilkul," (owner 2026-12-10: "Ji bilkul, main abhi aapke liye ... dial kar rahi hoon.")
+_OPENER = re.compile(r"^\s*(?!ji bilkul, main abhi aapke liye|sure, i'm dialling)((?:haan ji|ji haan|haan|acha ji|achha ji|accha ji|acha|achha|accha|ji bilkul|bilkul ji|bilkul|theek hai ji|theek hai|thik hai|dekhiye|arre|right|okay|ok|sure|yes|ji|samajh gayi|samajh gaya)[,!])\s+\S", re.I)
 _OPENER_WORDS = ("haan", "ji haan", "acha", "achha", "accha", "bilkul", "theek hai", "dekhiye", "arre", "okay")
 # Warm, spoken openers safe to rotate into. "hmm" is a listening cue, not something to start an answer with.
 _OPENER_ROTATION = ("haan ji", "acha", "bilkul", "theek hai ji", "ji haan")
@@ -3835,6 +3949,38 @@ class Handler(BaseHTTPRequestHandler):
             self._cors()  # the voice widget on another origin reads face.json for its blink/mouth placement
             self.end_headers()
             return self.wfile.write(body)
+        elif path.startswith("/avatar_puppet_v2/"):
+            # ?face=v2 TEST (embed.html FV2, 2026-12-09): the second mouth set, <FACE_DIR>/path_b_v2 (mouths.json + mouths/
+            # <shape>.png|webp|jpg, same schema as path_b). Mouth layers only: every other puppet asset stays on
+            # /avatar_puppet/. A 404 here makes the card fall back to path_b.
+            name = path[len("/avatar_puppet_v2/"):]
+            if not re.fullmatch(r"[A-Za-z0-9_]+\.(png|json|jpg|webp)", name):
+                return self._json(404, {"error": "no such asset"})
+            base = FACE_DIR / "path_b_v2"
+            f = base / name if name == "mouths.json" else base / "mouths" / name
+            if not f.is_file():
+                if name == "mouths.json":   # no v2 set built: an empty manifest (the card uses path_b), no console 404
+                    return self._json(200, {})
+                return self._json(404, {"error": "no such asset"})
+            body = f.read_bytes()
+            if name.endswith(".json"):
+                try:   # asset version = newest file of the set: a rebuilt set is never mixed with cached images
+                    obj = json.loads(body.decode("utf-8"))
+                    mt = max([f.stat().st_mtime_ns] + [p.stat().st_mtime_ns for p in (base / "mouths").glob("*") if p.is_file()])
+                    obj["version"] = "v2-%x" % mt
+                    body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+                except (ValueError, OSError):
+                    pass
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png" if name.endswith(".png") else "image/webp" if name.endswith(".webp") else "image/jpeg" if name.endswith(".jpg") else "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            if name.endswith(".json") or not parse_qs(urlparse(self.path).query).get("v"):
+                self.send_header("Cache-Control", "no-cache, must-revalidate")
+            else:
+                self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+            self._cors()
+            self.end_headers()
+            return self.wfile.write(body)
         elif path.startswith("/avatar_clips/"):
             # reaction clips + manifest (tran_moment/prepared/clips); names are whitelisted, no traversal
             name = path[len("/avatar_clips/"):]
@@ -3906,6 +4052,13 @@ class Handler(BaseHTTPRequestHandler):
             # the launcher bubble's living portrait: a 200x200 muted ping-pong loop of the same Neha portrait
             # (tran_moment/prepared/bubble.mp4, ~40 KB). widget.js shows the still /avatar.jpg when this 404s.
             f = FACE_DIR / "prepared" / "bubble.mp4"
+            if not f.is_file():
+                return self._json(404, {"error": "no bubble loop"})
+            return self._audio(f.read_bytes(), "video/mp4", cache="public, max-age=3600")   # a re-render shows within the hour
+        elif path == "/avatar_bubble_v2.mp4":
+            # widget.js data-face="v2" (TEST 2026-12-09): a calm closed-lip loop cut from two whole-head idle takes
+            # (prepared/bubble_v2.mp4, photo pose at both ends: no jump at the loop); 404 -> the widget uses the old loop
+            f = FACE_DIR / "prepared" / "bubble_v2.mp4"
             if not f.is_file():
                 return self._json(404, {"error": "no bubble loop"})
             return self._audio(f.read_bytes(), "video/mp4", cache="public, max-age=3600")   # a re-render shows within the hour
@@ -4554,8 +4707,19 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 en = detect_turn_language(q) == "english"
                 models = toyota.find_models(q)
-                if not models and s is not None:      # "aur uski EMI?": the car talked about earlier in this call
+                # "aur uski EMI?": the car the CUSTOMER talked about earlier in this call. 2026-12-10 owner: "doosra model
+                # poochte hain to Glanza ka hi batati hai": her own lines counted too (once she said Glanza, every
+                # question without a car became Glanza), and "dusra model" / a fuel or line-up question took it as well.
+                follow = not models and s is not None and not RT_OTHER_CAR_RE.search(q) and not toyota.FUEL_RE.search(q) \
+                    and not toyota.LINEUP_RE.search(q)
+                if models and s is not None:
+                    s.rt_car = models[:1]             # the car the latest question was about ("Fortuner..." then "uski EMI")
+                elif follow and getattr(s, "rt_car", None):
+                    models = list(s.rt_car)
+                if not models and follow:
                     for t in reversed(s.transcript[-8:]):
+                        if t.get("role") != "user":
+                            continue
                         models = toyota.find_models(t.get("text") or "")
                         if models:
                             break
@@ -4570,9 +4734,26 @@ class Handler(BaseHTTPRequestHandler):
                 text = self._rt_kb(q)
                 src = "website" if text else "none"
             print(f"[rt] toyota_answer {src} {round((time.perf_counter() - t0) * 1000)} ms", flush=True)
-            return self._json(200, {"answer": text or "", "source": src,
+            return self._json(200, {"answer": text or "", "source": src, "say": rt_say(text) if src == "dealer_data" else "",
                                     "note": "Say this, shortened, numbers exactly as written." if text else
                                             "Not in the dealership data: say the team will confirm and offer a call back."})
+        if name == "initiate_phone_call":            # owner 2026-12-10: the dialer opens on that location's registered number
+            loc = str(args.get("location") or "").strip()[:120]
+            en = detect_turn_language(loc) == "english" if loc else False
+            r = None
+            try:
+                r = toyota.dial_answer(with_roman(loc) + " call karo", en) if loc else None
+            except Exception as ex:  # noqa: BLE001
+                print(f"[rt] initiate_phone_call failed: {ex}", flush=True)
+            dial = next((a for a in (r.actions if r else []) if a.get("kind") == "dial" and safe_action(a)), None)
+            if not r or r.kind != "dial" or not dial:
+                return self._json(200, {"ok": False, "say": (r.line if r else ""),
+                                        "note": "Location not clear: ask once which Galaxy Toyota showroom or service centre to call."})
+            print(f"[rt] initiate_phone_call {dial.get('location')} {dial['href'][-4:]}", flush=True)
+            remember_tts_text(r.line)                 # the card may speak this fixed line itself (MuseTalk, 2026-12-10)
+            return self._json(200, {"ok": True, "location": dial.get("location", ""), "number": dial["href"][4:],
+                                    "say": r.line, "actions": [a for a in r.actions if safe_action(a)],
+                                    "note": "The dialer is opening on the customer's phone. Say exactly `say`, nothing more."})
         if name == "kb_search":
             q = str(args.get("query") or args.get("question") or "").strip()[:300]
             text = self._rt_kb(q) if q else ""
@@ -4603,13 +4784,18 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(400, {"error": "unknown tool"})
 
     def _rt_kb(self, q: str) -> str:
-        """Website knowledge passages for a realtime tool call ("" when nothing relevant / the KB is down)."""
+        """Website knowledge passages for a realtime tool call ("" when nothing relevant / the KB is down). Capped at
+        RT_KB_TIMEOUT_S (S2S hand-over 2026-12-09: a 2.5 s KB timeout held /rt/tool for seconds)."""
         persona = getattr(self.server, "persona", PERSONA)
         kcfg = persona.get("knowledge") or {}
         try:
-            hits = retrieve(kcfg["website_id"], q, k=3, min_score=kcfg.get("min_score")) if kcfg.get("website_id") else []
-        except Exception as ex:  # noqa: BLE001
-            print(f"[rt] knowledge lookup failed: {ex}", flush=True)
+            if kcfg.get("website_id"):
+                fut = _RT_KB_POOL.submit(retrieve, kcfg["website_id"], q, 3, kcfg.get("min_score"))
+                hits = fut.result(timeout=RT_KB_TIMEOUT_S)
+            else:
+                hits = []
+        except Exception as ex:  # noqa: BLE001  (a timeout too: answer without passages)
+            print(f"[rt] knowledge lookup skipped: {type(ex).__name__}", flush=True)
             hits = []
         return knowledge_block(hits, persona.get("company", "Galaxy Toyota"), max_chars=1500) if hits else ""
 
@@ -4645,9 +4831,26 @@ class Handler(BaseHTTPRequestHandler):
                 nav = None
             if nav:
                 out["navigate"] = nav
+        if role == "user":                       # "Shalimar se connect karao": that location's WhatsApp / Call / Map buttons
+            try:
+                en_t = detect_turn_language(text) == "english"
+                ca = toyota.connect_answer(text, en_t) or toyota.connect_answer(with_roman(text), en_t)
+                if not ca:                       # "call lagao" -> (which one?) -> "Moti Nagar": dial it (2026-12-10)
+                    prev = next((t.get("text") or "" for t in reversed(s.transcript[:-1]) if t.get("role") == "user"), "")
+                    if prev and toyota.wants_call(with_roman(prev)):
+                        da = toyota.dial_answer(with_roman(text), en_t, prev=with_roman(prev))
+                        ca = da if da and da.kind == "dial" else None
+                if not ca:                       # "Okhla mein insurance renewal" / a service centre: that place's buttons
+                    ia = toyota.info_answer(with_roman(text), en_t, toyota.find_models(with_roman(text)))
+                    ca = ia if ia and ia.kind in ("insurance", "service_location") and ia.actions else None
+                acts = [a for a in (ca.actions if ca else []) if safe_action(a)]
+                if acts:
+                    out["actions"] = acts
+            except Exception as ex:  # noqa: BLE001
+                print(f"[rt] connect lookup failed: {ex}", flush=True)
         return self._json(200, out)
 
-    def _rt_nav(self, s, text: str) -> dict | None:
+    def _rt_nav(self, s, text: str) -> dict | None:  # noqa: C901
         """S2S card: the website page the customer's words are about, as the chained card's `navigate` event opens it.
         A car -> /vehicle/<car>, a named service -> its /service/<type> page, service / insurance / finance / test
         drive / offers / showroom -> that page, "new car leni hai" -> /toyota-cars. None when nothing fits or the
@@ -4657,7 +4860,14 @@ class Handler(BaseHTTPRequestHandler):
         rom = with_roman(text)
         page = None
         models = toyota.find_models(rom)
-        if _RT_COMPARE_RE.search(rom) or len(models) > 1:   # "Fortuner vs Innova": the site's compare page
+        if not models and toyota.find_area(rom) and (toyota.LOC_RE.search(toyota.norm(rom)) or toyota.wants_connect(rom)
+                                                       or toyota.TIME_RE.search(toyota.norm(rom))):
+            la = toyota.location_answer(rom, detect_turn_language(text) == "english")   # D10: that place's own page
+            if la and la.path and la.path.startswith("/locations/"):
+                page = (la.path, la.title)
+        if page:
+            pass
+        elif _RT_COMPARE_RE.search(rom) or len(models) > 1:   # "Fortuner vs Innova": the site's compare page
             page = ("/compare-cars", "Compare Cars")
         elif len(models) == 1:                     # one car named: its own page
             r = toyota.info_answer(rom, detect_turn_language(text) == "english", models)
@@ -4816,7 +5026,7 @@ class Handler(BaseHTTPRequestHandler):
         # "arre" is offered only in Hinglish: it is warmed at start-up and reserved for an accident /
         # breakdown, while an English call keeps its English acknowledgement list.
         bc_options = EN_BACKCHANNELS if en else ["arre"] + list(persona["conversation"].get("backchannels") or [])
-        bc = pick_backchannel(user_text, len(s.transcript), options=bc_options)
+        bc = None if DIRECT_ANSWERS else pick_backchannel(user_text, len(s.transcript), options=bc_options)
         # The opener of her last turn: cached_opener rotates away from it so "Haan ji" is not said on every turn.
         prev_reply = next((_without_bridge(t) for t in reversed(s.transcript)
                            if t.get("role") == "assistant" and t.get("text")), "")
@@ -4834,7 +5044,14 @@ class Handler(BaseHTTPRequestHandler):
         # a customer writing in Devanagari reads the reply in Devanagari too (the voice reads it fine); the text sent,
         # the TTS key and the transcript are the same converted sentence
         # ("9876501234" / "हाँ 2" in a Devanagari call keeps Devanagari: no Roman letters in the turn)
-        deva_out = _mostly_devanagari(turn["text"]) or (s.language == "hindi" and not re.search(r"[A-Za-z]", turn["text"]))
+        # rc15 (fixer B, 2026-12-09): a customer who has written Devanagari keeps getting Devanagari on mixed turns
+        # ("मुझे sales executive से बात करना") until they switch to English
+        if re.search(r"[ऀ-ॿ]", turn["text"] or ""):
+            s.deva_script = True
+        elif en:
+            s.deva_script = False
+        deva_out = ((getattr(s, "deva_script", False) and not en) or _mostly_devanagari(turn["text"])
+                    or (s.language == "hindi" and not re.search(r"[A-Za-z]", turn["text"])))
         _script0 = to_devanagari_twin if deva_out else (lambda p: p)
         _script = lambda p: _script0(fill_placeholders(p, s))   # noqa: E731
         try:
@@ -4908,8 +5125,7 @@ class Handler(BaseHTTPRequestHandler):
                         self._sse("meta", {"path": "toyota_lead", "type": toy.filed.get("type")})
                     # on-screen buttons under the line (brochure: WhatsApp click-to-chat + PDF link), embed.html
                     if getattr(toy, "actions", None):
-                        self._sse("actions", {"items": [a for a in toy.actions
-                                                        if str(a.get("href", "")).startswith("https://")]})
+                        self._sse("actions", {"items": [a for a in toy.actions if safe_action(a)]})
             if kb_deferred and not toy:
                 s.prefetch_knowledge(user_text)   # no fixed answer: the lookup starts now (deferred above)
             # Fast path first (~1 ms): a question the customer-call answers already cover skips the knowledge lookup
@@ -5774,6 +5990,8 @@ class Handler(BaseHTTPRequestHandler):
             if any(t.get("role") == "assistant" for t in s.transcript):
                 source = no_regreet(source)    # never "Namaste! Main Neha..." again mid-call (offline brain, 2026-11-28 QA)
             source = drop_translation(source)   # a call note's "English: ..." line is never spoken (QA r2)
+            if streamed and not session_has_phone(s, user_text):
+                source = no_false_noted(source, en)   # the model never says "note kar liya" with no number (2026-12-09)
             if u_turn.get("prefix"):
                 # several questions: the fixed facts first, then the flow's / model's answer to the rest
                 import itertools
@@ -5783,7 +6001,12 @@ class Handler(BaseHTTPRequestHandler):
                 multi = bool(u_turn.get("prefix"))    # several questions: one more sentence, the offer goes first
                 source = (cap_stream(source, MAX_SENTENCES + multi) if streamed else
                           iter([trim_sentences("".join(source), MAX_SENTENCES + multi, multi=multi)]))
-                if not streamed and not (s.sr_pending or s.form_sent or bk_turn):
+                # sales QA 2026-12-09 #6: not for a Galaxy Toyota booking step / read-back / location card ("Jaisa maine
+                # abhi bataya, hamara okhla ..." broke the casing and re-said the step)
+                _toy_flow = bool(toy) and (bool(toyota.state(s).get("flow")) or bool(re.search(
+                    r"_(start|phone|name|model|when|showroom|service|reg|itype|confirm|filed|again|fix)$|^(location|timing|connect\w*|thanks_close|booking_cancel)$",
+                    toy.kind or "")))
+                if not streamed and not (s.sr_pending or s.form_sent or bk_turn or _toy_flow):
                     # a fixed answer already given in this call is not read out word for word again (2026-12-01 e2e QA)
                     _said_before = [t.get("text", "") for t in s.transcript if t.get("role") == "assistant"][-6:]
                     source = iter([vary_repeat("".join(source), _said_before, en)])
@@ -5838,7 +6061,7 @@ class Handler(BaseHTTPRequestHandler):
                 # ~1 s before the first full sentence can be synthesized (Edge needs ~1 s per fresh clip).
                 if idx == 0 and not spoken:
                     m_int = _OPENER.match(buf)
-                    if m_int and bc:
+                    if m_int and (bc or DIRECT_ANSWERS):
                         # the backchannel already reacted ("hmm" / "haan ji" at +30 ms): a second interjection
                         # only delays the answer (2026-11-24: "hmm" + "haan ji" + "bilkul." = 4.6 s before content)
                         buf = buf[m_int.end(1):].lstrip(" ,!")
@@ -5966,8 +6189,12 @@ class Handler(BaseHTTPRequestHandler):
                     cache_reply(user_text, full)
             # what she said: the thinking bridge (if any) and the answer; the model's history drops the bridge (messages)
             said = (bridge_said + " " + full).strip() if bridge_said else full
+            # a Devanagari call stores the converted line; the Galaxy Toyota rules read the last line's Roman words
+            # ("registration number", "service book kar doon?"), so the fixed answer's Roman original is kept beside it
             s.transcript.append({"role": "assistant", "text": said, "t": time.time(),
-                                 **({"bridge": bridge_said} if bridge_said else {})})
+                                 **({"bridge": bridge_said} if bridge_said else {}),
+                                 **({"roman": locals()["toy"].line} if (locals().get("toy") and deva_out
+                                                                         and getattr(locals()["toy"], "line", "")) else {})})
             chunks = [{"text": c, "emotion": emotion_of(c),
                        "gesture": pick_gesture(persona["avatar"]["gestures"], emotion_of(c), i, c)}
                       for i, c in enumerate(delivery_chunks(said))]
@@ -6027,6 +6254,7 @@ def main() -> int:
             return 2
     if sys.platform == "win32":
         ThreadingHTTPServer.allow_reuse_address = False
+    ThreadingHTTPServer.request_queue_size = 128  # default 5: a page load bursts ~15 requests via the tunnel, the rest got "refused"
     srv = ThreadingHTTPServer((a.host, a.port), Handler)
     srv.daemon_threads = True
     srv.persona = persona

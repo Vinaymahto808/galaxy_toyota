@@ -258,9 +258,9 @@ export async function start({ stage, url = "/vendor/lam/neha_oac.zip?v=20261208r
     BM.amp += ((speaking ? 1 : 0) - BM.amp) * (1 - Math.exp(-dt / 0.7));
     BM.lvl += ((speaking ? Math.min(1, S.level || 0) : 0) - BM.lvl) * (1 - Math.exp(-dt / 0.12));
     const H = node.clientHeight || 620, br = Math.sin(2 * Math.PI * t / 4.4);
-    const sway = (0.3 + 0.5 * BM.amp) * Math.sin(2 * Math.PI * t / 7.3) + (0.08 + 0.17 * BM.amp) * Math.sin(2 * Math.PI * t / 3.1 + 1);
-    const bob = (-0.004 * br - 0.006 * BM.lvl * BM.amp - 0.002 * BM.amp * Math.sin(2 * Math.PI * t / 1.7)) * H;
-    const sy = 1 + 0.004 * br + 0.003 * BM.amp * BM.lvl;
+    const sway = (0.55 + 0.75 * BM.amp) * Math.sin(2 * Math.PI * t / 7.3) + (0.12 + 0.22 * BM.amp) * Math.sin(2 * Math.PI * t / 3.1 + 1);
+    const bob = (-0.006 * br - 0.012 * BM.lvl * BM.amp - 0.003 * BM.amp * Math.sin(2 * Math.PI * t / 1.7)) * H;
+    const sy = 1 + 0.006 * br + 0.006 * BM.amp * BM.lvl;
     node.style.transform = `translate(0px,${bob.toFixed(2)}px) rotate(${sway.toFixed(3)}deg) scale(1.05,${(1.05 * sy).toFixed(4)})`;
   }
   function camera(now, speaking) {

@@ -69,6 +69,32 @@ class CardCutLogic(unittest.TestCase):
         self.assertIn("const b = M3.tracks[name]?.b || BODY.tr[name]?.b", EMBED)
 
     @unittest.skipUnless(shutil.which("node"), "node not installed")
+    def test_speaking_body_gain_only_amplifies_talk(self):
+        body = _fn_src("bodyFollow")
+        self.assertIn("m3BodyGain(M3.man?.clips?.[name]?.cat)", body)
+        src = _fn_src("m3BodyGain")
+        js = src + """
+console.log(JSON.stringify({
+  plain: m3BodyGain("talk"),
+  topic: m3BodyGain("talk_urg"),
+  idle: m3BodyGain("idle"),
+  listening: m3BodyGain("listen")
+}));"""
+        r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), {"plain": 5, "topic": 5, "idle": 1, "listening": 1})
+
+    def test_talking_sway_targets_only_the_body_plate(self):
+        self.assertIn(".stage.m3d .bodyplate { animation:m3BodyIdle 4.6s ease-in-out infinite; }", EMBED)
+        self.assertIn(".stage.m3d.talking .bodyplate { animation:m3BodyTalk 2.8s ease-in-out infinite; }", EMBED)
+        self.assertIn("@keyframes m3BodyIdle {", EMBED)
+        self.assertIn("translateY(-0.22%)", EMBED)
+        self.assertIn("@keyframes m3BodyTalk {", EMBED)
+        self.assertIn("translateY(-0.55%) rotate(0.4deg)", EMBED)
+        reduced = EMBED[EMBED.index("@media (prefers-reduced-motion: reduce)"):]
+        self.assertIn(".stage .bodyplate", reduced.split("}", 1)[0])
+
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
     def test_cut_plan_numbers(self):
         src = _fn_src("m3CutPlan")
         js = src + """

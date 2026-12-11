@@ -155,17 +155,20 @@ class Flows(unittest.TestCase):
         self.assertIn("naam", out[3][1])
 
     def test_service_flow(self):
-        s, out = converse(["meri Glanza ki service book karni hai", "periodic service", "9988776655", "Sunita", "haan"])
-        self.assertIn("Kaunsi service", out[0][1])
-        self.assertIn("bhej doon", out[3][1])
+        s, out = converse(["meri Glanza ki service book karni hai", "periodic service", "Moti Nagar", "kal 11 baje", "9988776655", "Sunita", "haan"])
+        self.assertIn("Periodic service", out[0][1])     # short type question (service QA 2026-12-09)
+        self.assertNotIn("Ji zaroor", out[0][1])
+        self.assertIn("bhej doon", out[5][1])
+        self.assertIn("Moti Nagar", out[5][1])
         lead = self.lead()
         # the website's category name (owner 2026-12-05), not a generic workshop label
         self.assertEqual((lead["type"], lead["service"], lead["name"]), ("service", "Scheduled Maintenance (periodic service)", "Sunita"))
 
     def test_service_catalog_is_the_websites(self):
         """owner 2026-12-05: Neha read ACR's generic service list; it must be galaxytoyota.in/service's categories."""
-        s, out = converse(["meri Glanza ki service book karni hai"])
-        q = out[0][1]
+        # the start asks a short type question (service QA 2026-12-09); "koi aur option?" reads the site's list
+        s, out = converse(["meri Glanza ki service book karni hai", "koi aur option hai?"])
+        q = out[1][1]
         for name in ("express", "T-Gloss", "Smiles", "ceramic", "beautification"):
             self.assertIn(name.lower(), q.lower())
         for acr in ("awaaz ki problem", "car cleaning"):
@@ -268,7 +271,7 @@ class Flows(unittest.TestCase):
         self.assertEqual(T.turn(FakeSession(), "यह जो गाड़ी की service due है मेरी", False, {}).kind, "service_start")
         self.assertEqual(T.turn(FakeSession(), "जैसे हां hybrider है?", False, {}).path, "/vehicle/hyryder")
         self.assertEqual(T.turn(FakeSession(), "alignment का price क्या होगा?", False, {}).kind, "service_price")
-        self.assertEqual(T.turn(FakeSession(), "zero dep lena chahiye kya", False, {}).kind, "insurance")
+        self.assertEqual(T.turn(FakeSession(), "zero dep lena chahiye kya", False, {}).kind, "insurance_zero_dep")   # its own KB answer (QA 2026-12-09)
         self.assertEqual(T.turn(FakeSession(), "यह body से बात हो रही है body shop से?", False, {}).kind, "bodyshop")
 
     def test_call_qa_number_question_feeds_the_insurance_request(self):
@@ -535,7 +538,8 @@ class OfflineFallback(unittest.TestCase):
     def test_unknown_question_gives_a_true_fact_of_the_car(self):
         b = self.brain()
         line = self.say(b, "Fortuner ka maintenance zyada hai kya?")
-        self.assertIn("confirm", line)
+        self.assertIn("mere paas nahi", line)          # 2026-12-09: honest, no "main confirm karke batati hoon" promise
+        self.assertNotIn("confirm karke", line)
         self.assertIn(T.money(T.data().range_of("fortuner")[0]), line)
 
     def test_no_question_while_a_booking_step_asks(self):
@@ -558,3 +562,79 @@ class LeanPrompt(unittest.TestCase):
         txt = build_toyota_prompt(p, "hinglish", facts=T.prompt_facts(None, ""))
         self.assertLess(len(txt), 7000)
         self.assertIn("Car facts", txt)
+
+
+class ConnectLocation(unittest.TestCase):
+    """2026-12-08 owner: "Shalimar se connect karao" -> that location's details + its own WhatsApp / Call buttons."""
+
+    def test_connect_named_location(self):
+        import json as _j
+        from pathlib import Path as _P
+        dealers = _j.loads((_P(__file__).resolve().parents[2] / "data" / "structured" / "dealers.json").read_text(encoding="utf-8"))
+        phones = {p for d in (dealers if isinstance(dealers, list) else dealers.get("dealers", [])) for p in d.get("phones", [])}
+        for q, area in [("Shalimar se connect karao", "Shalimar"), ("salema se connect kara do", "Shalimar"),
+                        ("Chhatarpuri wale showroom ko call karo", "Chattarpur"), ("Okhla service centre se baat karni hai", "Okhla"),
+                        ("Moti Nagar bodyshop ko call karo", "Moti Nagar"), ("शालीमार से कनेक्ट कराओ", "Shalimar")]:
+            with self.subTest(q=q):
+                r = T.info_answer(q, False, T.find_models(q))
+                self.assertEqual(r.kind, "dial")             # 2026-12-10 owner: a call / connect request dials that location
+                self.assertIn(area, r.line)
+                self.assertIn("dial kar rahi hoon", r.line)
+                hrefs = [a["href"] for a in r.actions]
+                self.assertTrue(any(h.startswith("https://wa.me/91") for h in hrefs))
+                tel = [h for h in hrefs if h.startswith("tel:+91")]
+                self.assertEqual(len(tel), 1)
+                self.assertIn(tel[0][-10:], phones)
+
+    def test_service_word_picks_service_centre(self):
+        r = T.info_answer("Okhla service centre se baat karni hai", False, [])
+        self.assertIn("service centre", r.line)
+
+    def test_no_location_asks_which(self):
+        r = T.info_answer("showroom se connect karao", False, [])
+        self.assertEqual(r.kind, "connect_which")
+
+    def test_not_a_connect_turn(self):
+        self.assertIsNone(T.connect_answer("Fortuner ki price kya hai", False))
+
+
+class DirectDial(unittest.TestCase):
+    """Owner 2026-12-10: "Moti Nagar call lagao" -> "Ji bilkul, main abhi aapke liye Moti Nagar showroom ka number dial kar
+    rahi hoon." + a dial action on the exact registered number; no location -> ask which; number / WhatsApp / a call back
+    to the customer -> no dial."""
+
+    def _dial(self, q, en=False):
+        r = T.connect_answer(q, en)
+        return r, [a for a in (r.actions if r else []) if a.get("kind") == "dial"]
+
+    def test_moti_nagar(self):
+        r, d = self._dial("Moti Nagar call lagao")
+        self.assertEqual(r.kind, "dial")
+        self.assertEqual(r.line, "Ji bilkul, main abhi aapke liye Moti Nagar showroom ka number dial kar rahi hoon.")
+        self.assertEqual(d[0]["href"], "tel:+919643101006")
+        self.assertTrue(d[0]["auto"])
+
+    def test_registered_numbers(self):
+        for q, tel in [("Chattarpur showroom ko call karo", "tel:+919313928302"), ("Azadpur service centre call kar do", "tel:+919313928302"),
+                       ("Okhla service centre se connect kara do", "tel:+919582940202"), ("मोती नगर कॉल लगाओ", "tel:+919643101006"),
+                       ("Call the Dwarka showroom", "tel:+919643102001")]:
+            with self.subTest(q=q):
+                r, d = self._dial(q, q.startswith("Call the"))
+                self.assertEqual(r.kind, "dial")
+                self.assertEqual(d[0]["href"], tel)
+
+    def test_no_location_asks_which(self):
+        r, d = self._dial("call lagao")
+        self.assertEqual(r.kind, "connect_which")
+        self.assertFalse(d)
+
+    def test_follow_up_names_location(self):
+        r = T.dial_answer("Moti Nagar", False, prev="call lagao")
+        self.assertEqual(r.kind, "dial")
+        self.assertIn("Moti Nagar", r.line)
+
+    def test_not_a_dial(self):
+        for q in ("Moti Nagar ka number do", "Moti Nagar ka WhatsApp do", "mujhe call karo", "Moti Nagar ka address"):
+            with self.subTest(q=q):
+                r, d = self._dial(q)
+                self.assertFalse(d)

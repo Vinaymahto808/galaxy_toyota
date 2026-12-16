@@ -7,7 +7,6 @@
 !/run_toyota.ps1
 !/docs/
 !/human_bot/
-!/english_kb/
 !/kb/
 !/crawl/
 
@@ -54,9 +53,6 @@ __pycache__/
 *.bak.*
 *.before_*.bak
 
-# english_kb: code only (the books, their text and the OCR models stay local)
-/english_kb/data/
-/english_kb/tessdata/
 
 # kb / crawl: server and tools only. Databases, crawled pages and everything made from customer calls stay local.
 /kb/data*/

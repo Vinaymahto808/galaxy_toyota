@@ -19,7 +19,6 @@ Secrets go in a local `.env` (not in this repo). Customer data, recordings, medi
 | `crawl/tools/` | Scripts that read the dealership website into the knowledge base |
 | `face/tools/`, `face/red_work/`, `face/halfbody/tools/`, `face/real_work/` | Scripts that build and test the avatar clips and lips |
 | `face/real_work/lips/morph/` | New mouth, End button and opening greeting (not live yet) |
-| `english_kb/` | Separate project: search over English grammar books |
 | `run_toyota.ps1` | Starts the knowledge base and the bot |
 
 Not in the repository, because it is public: `.env` (keys), databases (`kb/data`, `human_bot/data`), `data/`, crawled pages,

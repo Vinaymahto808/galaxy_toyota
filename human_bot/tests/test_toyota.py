@@ -4,6 +4,8 @@
 
 Unit tests on llm/toyota.py plus whole turns through server/app.py Handler._chat with the model, knowledge lookup,
 fast path and voice stubbed (the model's line is a sentinel, so a test sees when a turn fell through to it)."""
+import base64
+import io
 import json
 import re
 import sys
@@ -29,10 +31,11 @@ class FakeSession:
 def converse(lines, en=False):
     s, out = FakeSession(), []
     for u in lines:
+        s.transcript.append({"role": "user", "text": u})         # before the answer, as Handler._chat does
         r = T.turn(s, u, en, {})
         line = r.line if r else ""
         out.append((r, line))
-        s.transcript += [{"role": "user", "text": u}, {"role": "assistant", "text": line}]
+        s.transcript.append({"role": "assistant", "text": line})
     return s, out
 
 
@@ -83,10 +86,19 @@ class Data(unittest.TestCase):
         self.assertNotRegex(r.line, r"\d")
         self.assertIn("team", r.line)
 
+    def test_service_interval_and_accident_are_answers_not_bookings(self):
+        r = T.turn(FakeSession(), "service kitne km par karani chahiye?", False, {})
+        self.assertEqual(r.kind, "service_interval")
+        self.assertIn("10,000 km", r.line)
+        self.assertEqual(T.turn(FakeSession(), "gaadi ka accident ho gaya kya karu?", False, {}).kind, "accident")
+        self.assertEqual(T.turn(FakeSession(), "mujhe service karwani hai", False, {}).kind, "service_start")
+
     def test_emi_is_computed_from_the_website_figures(self):
-        r = T.turn(FakeSession(), "Hyryder ki EMI kitni banegi?", False, {})
+        s = FakeSession()
+        self.assertEqual(T.turn(s, "Hyryder ki EMI kitni banegi?", False, {}).kind, "emi_ask")      # down payment + tenure first (2026-12-16)
+        r = T.turn(s, "pata nahi", False, {})
         lo = T.data().range_of("hyryder")[0]
-        e = T.emi_amount(lo * 0.9, 7.7, 5)
+        e = T.emi_amount(lo * 0.9, 7.99, 5)
         self.assertIn(f"{e:,}", r.line)
         self.assertIn("andaaza", r.line)
 
@@ -130,7 +142,11 @@ class Flows(unittest.TestCase):
     def setUp(self):
         T.LEADS = Path(tempfile.mkdtemp()) / "leads.jsonl"
 
-    def lead(self):
+    def lead(self, s=None):
+        if s is not None:                                 # 2026-12-16 (owner): read-back + yes opens the form, nothing is filed yet
+            from llm import popup
+            self.assertFalse(T.LEADS.exists())
+            popup.settle(s)                               # sent: its button, "bhej do" or the end of the call
         return [json.loads(x) for x in T.LEADS.read_text(encoding="utf-8").splitlines()][-1]
 
     def test_test_drive_flow(self):
@@ -140,8 +156,8 @@ class Flows(unittest.TestCase):
         self.assertIn("showroom", out[2][1])
         self.assertIn("bhej doon", out[3][1])
         self.assertIn("98765 43210", out[3][1])
-        self.assertEqual(out[4][0].kind, "test_drive_filed")
-        lead = self.lead()
+        self.assertEqual(out[4][0].kind, "test_drive_form")
+        lead = self.lead(s)
         self.assertEqual((lead["type"], lead["model"], lead["phone"], lead["name"], lead["showroom"]),
                          ("test_drive", "Toyota Fortuner", "9876543210", "Rahul", "Dwarka"))
         self.assertNotIn("confirm ho gayi", out[4][1])     # the team confirms the slot, never the bot
@@ -160,7 +176,7 @@ class Flows(unittest.TestCase):
         self.assertNotIn("Ji zaroor", out[0][1])
         self.assertIn("bhej doon", out[5][1])
         self.assertIn("Moti Nagar", out[5][1])
-        lead = self.lead()
+        lead = self.lead(s)
         # the website's category name (owner 2026-12-05), not a generic workshop label
         self.assertEqual((lead["type"], lead["service"], lead["name"]), ("service", "Scheduled Maintenance (periodic service)", "Sunita"))
 
@@ -227,14 +243,14 @@ class Flows(unittest.TestCase):
 
     def test_insurance_typo_starts_the_insurance_request(self):
         # 2026-12-03 owner test: "insurace krna h" got "insurance ka process meri taraf se nahi hota" from the model
-        s, out = converse(["hii", "insurace krna h", "renewal", "DL 8C AB 1234", "9876543210", "Amit", "haan"])
+        s, out = converse(["hii", "insurace krna h", "renewal", "DL 8C AB 1234", "9876543210", "Amit", "haan", "Glanza", "haan"])
         r = out[1][0]
         self.assertEqual((r.kind, r.path), ("insurance_start", "/insurance"))
         self.assertNotIn("nahi hota", r.line)
         self.assertIn("registration", out[2][1])          # GT insurance calls: the car number comes first
         self.assertIn("bhej doon", out[5][1])
         self.assertIn("DL8CAB1234", out[5][1])
-        lead = self.lead()
+        lead = self.lead(s)
         self.assertEqual((lead["type"], lead["insurance"], lead["name"], lead["registration"]),
                          ("insurance", "renewal", "Amit", "DL8CAB1234"))
 
@@ -246,15 +262,15 @@ class Flows(unittest.TestCase):
             self.assertNotRegex(r.line, r"\d{3,}|lakh|rupe", q)
 
     def test_claim_mid_test_drive_switches_flow(self):
-        s, out = converse(["Fortuner ki test drive leni hai", "insurance clam krna h", "baad mein", "9876501234", "Ravi", "haan"])
+        s, out = converse(["Fortuner ki test drive leni hai", "insurance clam krna h", "baad mein", "9876501234", "Ravi", "haan", "Glanza", "haan"])
         self.assertEqual(out[1][0].kind, "insurance_start")
         self.assertIn("bodyshop", out[1][1])
-        self.assertEqual(self.lead()["insurance"], "claim")
+        self.assertEqual(self.lead(s)["insurance"], "claim")
 
     def test_yes_to_the_insurance_offer(self):
-        s, out = converse(["insurance ka premium kitna hoga?", "haan", "renewal", "HR26DQ5678", "9811122233", "Karan", "haan"])
+        s, out = converse(["insurance ka premium kitna hoga?", "haan", "renewal", "HR26DQ5678", "9811122233", "Karan", "haan", "Glanza", "haan"])
         self.assertEqual(out[1][0].kind, "insurance_start")
-        self.assertEqual(self.lead()["insurance"], "renewal")
+        self.assertEqual(self.lead(s)["insurance"], "renewal")
 
     def test_complaint_becomes_a_callback_request(self):
         s, out = converse(["मैंने इसकी complaint पहले भी की थी", "9876543210", "Rakesh", "haan"])
@@ -305,7 +321,7 @@ class Flows(unittest.TestCase):
         s, out = converse(["I'd like to test drive the Innova Hycross", "my number is 9811122233", "Priya",
                            "Saturday morning at Moti Nagar", "yes please"], en=True)
         self.assertIn("Shall I send", out[3][1])
-        self.assertEqual(self.lead()["showroom"], "Moti Nagar")
+        self.assertEqual(self.lead(s)["showroom"], "Moti Nagar")
 
 
 class Server(unittest.TestCase):
@@ -364,6 +380,18 @@ class Server(unittest.TestCase):
         out, nav = self.say(s, "EMI kitni banegi")
         self.assertEqual(nav[0]["path"], "/finance")
 
+    def test_lineup_question_opens_the_car_list_page(self):
+        s = self.session()
+        out, nav = self.say(s, "Website pe kaun kaun si car list hai")
+        self.assertIn("13 models", out)
+        self.assertEqual(nav[0]["path"], "/toyota-cars")
+
+    def test_location_question_opens_the_matching_location_page(self):
+        s = self.session()
+        out, nav = self.say(s, "Dwarka showroom ka address kya hai?")
+        self.assertIn("Sector 20", out)
+        self.assertEqual(nav[0]["path"], "/locations/galaxy-toyota-dwarka")
+
     def test_booking_through_the_server_and_side_question_to_model(self):
         s = self.session()
         self.say(s, "Glanza ki test drive leni hai")
@@ -398,6 +426,27 @@ class Server(unittest.TestCase):
         self.assertIn("Bodyshop, Moti Nagar", ins)
         self.assertIn('data-hhbot-fallback="1"', ins)
 
+    def test_location_mirror_fixes_hero_placeholder_and_allows_map(self):
+        app = self.app
+        snap = BOT.parent / "data" / "site_snapshot" / "galaxytoyota_pages.jsonl.gz"
+        app.SITE_SNAPSHOT, app._SNAPSHOT = str(snap), None
+        h = app.Handler.__new__(app.Handler)
+        h.server = type("S", (), {"persona": app.PERSONAS["galaxy-toyota"]})()
+        h.headers = {"Host": "127.0.0.1:8001"}
+        h.wfile = io.BytesIO()
+        headers = {}
+        h.send_response = lambda status: None
+        h.send_header = lambda name, value: headers.__setitem__(name, value)
+        h.end_headers = lambda: None
+
+        self.assertTrue(h._snapshot_site("/locations/galaxy-toyota-dwarka", "https://www.galaxytoyota.in"))
+        body = h.wfile.getvalue().decode("utf-8")
+        self.assertIn("https://www.google.com/maps/embed", body)
+        self.assertIn("frame-src 'self' https://www.google.com", headers["Content-Security-Policy"])
+        images = re.findall(r'src="data:image/svg\+xml;base64,([^"]+)"', body)
+        svgs = [base64.b64decode(image).decode("utf-8") for image in images]
+        self.assertTrue(any("Dwarka, New Delhi" in svg and "loc.area" not in svg for svg in svgs))
+
     def test_safety_guard_beats_the_flow(self):
         s = self.session()
         self.say(s, "Fortuner ki test drive leni hai")
@@ -406,7 +455,14 @@ class Server(unittest.TestCase):
 
     def test_greeting_is_the_brand_greeting(self):
         p = self.app.PERSONAS["galaxy-toyota"]
-        self.assertIn("Galaxy Toyota ki AI assistant", p["greeting"])
+        self.assertEqual(p["greeting"], "Namaste ji! Main Neha, Galaxy Toyota se bol rahi hoon. Aapko nayi car leni hai, "
+                                        "test drive book karni hai, ya service aur insurance mein madad chahiye?")   # owner 2026-12-12
+
+    def test_yes_to_the_greeting_menu_starts_no_booking(self):
+        s = self.session()
+        s.transcript = [{"role": "assistant", "text": self.app.PERSONAS["galaxy-toyota"]["greeting"], "t": 0}]
+        self.say(s, "haan")
+        self.assertIsNone(self.app.toyota.state(s).get("flow"))
 
 
 if __name__ == "__main__":
@@ -562,6 +618,9 @@ class LeanPrompt(unittest.TestCase):
         txt = build_toyota_prompt(p, "hinglish", facts=T.prompt_facts(None, ""))
         self.assertLess(len(txt), 7000)
         self.assertIn("Car facts", txt)
+        self.assertIn("You cannot see the customer", txt)         # 2026-12-15: reactions, but no invented camera
+        self.assertIn("say you are the AI assistant", txt)
+        self.assertIn("Never open with an acknowledgement or filler", txt)
 
 
 class ConnectLocation(unittest.TestCase):

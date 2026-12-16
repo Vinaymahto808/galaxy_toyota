@@ -49,17 +49,36 @@ export async function start({ stage, url, signals, onLost }) {
   const node = document.createElement("div");
   node.id = "th"; node.className = "thwrap";
   stage.appendChild(node);
-  let head = null, lastMood = "neutral", lastGestAt = 0, jawSm = 0;
+  let head = null, lastMood = "neutral", lastGestAt = 0, jawSm = 0, externalSpeaking = false;
   head = new TalkingHead(node, {
     ttsEndpoint: null, lipsyncModules: ["en"], lipsyncLang: "en", cameraView: "upper", avatarMute: true,
     modelFPS: 30, modelPixelRatio: pixelRatio(), cameraRotateEnable: false, cameraZoomEnable: false,
     cameraPanEnable: false,
     lightDirectColor: 0x9a938d,       // TalkingHead's default key (0x8888aa) is bluish: it tinted dark hair lilac and skin grey
-    avatarIdleEyeContact: 0.35, avatarSpeakingEyeContact: 0.6, avatarSpeakingHeadMove: 0.6,
+    avatarIdleEyeContact: 0.35, avatarIdleHeadMove: 0.4,
+    avatarSpeakingEyeContact: 0.65, avatarSpeakingHeadMove: 0.88,
     update: () => {
       if (!head || !head.mtAvatar) return;
       const s = signals() || {};
-      const target = s.speaking ? Math.max(0, Math.min(1, s.jaw || 0)) : 0;
+      const speaking = Boolean(s.speaking);
+      if (speaking !== externalSpeaking) {
+        externalSpeaking = speaking;
+        // The card owns playback, so TalkingHead's speakAudio() is never called. Mirror its public state
+        // and restart only the head/eye loops so animFactory selects the library's speaking templates now,
+        // instead of waiting for a long idle loop to expire.
+        head.isSpeaking = speaking;
+        head.stateName = speaking ? "speaking" : "idle";
+        if (Array.isArray(head.animQueue) && typeof head.animFactory === "function") {
+          for (const name of ["head", "eyes"]) {
+            const i = head.animQueue.findIndex((a) => a.template?.name === name);
+            if (i < 0) continue;
+            const template = head.animQueue[i].template;
+            head.animQueue.splice(i, 1);
+            head.animQueue.push(head.animFactory(template, -1));
+          }
+        }
+      }
+      const target = speaking ? Math.max(0, Math.min(1, s.jaw || 0)) : 0;
       jawSm += (target - jawSm) * (target > jawSm ? 0.55 : 0.35);     // fast open, slightly slower close: no flicker
       const set = (k, v) => { const m = head.mtAvatar[k]; if (m) Object.assign(m, { realtime: v, needsUpdate: true }); };
       set("jawOpen", jawSm * 0.5);

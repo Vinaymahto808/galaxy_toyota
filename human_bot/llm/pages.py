@@ -6,10 +6,11 @@ Pure functions, no network. The server (server/app.py /chat) calls:
     line = page_line(page)                           # what Neha says while the page opens
 
 Rules:
-  * Only a request to SEE something opens a page: "insurance page dikhao", "offers dikha do", "open the contact
-    page". "Bonnet khol ke dekha" or "brake khul gaya" never navigates: open/khol need the word page/website.
+  * find_page() only opens on a request to SEE something: "insurance page dikhao", "offers dikha do", "open the
+    contact page". "Bonnet khol ke dekha" or "brake khul gaya" never navigates: open/khol need page/website.
   * Only paths from persona["pages"]["list"] or a page of the persona's own website found in the knowledge base.
     Never a URL the customer typed.
+  * S2S may also open a matching page from the site's crawler index when the customer asks about its topic.
   * Nothing matches but the customer clearly asked for a page ("parts ka page dikhao"): the fallback page
     opens and Neha says honestly that there is no separate page for it.
 """
@@ -81,7 +82,11 @@ def match_catalog(text: str, pages: list[dict]) -> dict | None:
 
 STOP = {"page", "pej", "paij", "site", "website", "webpage", "section", "link", "wala", "wali", "wale", "dikhao", "dikha",
          "dikhaiye", "show", "open", "kholo", "khol", "mujhe", "please", "aapka", "aapki", "aapke", "apna", "apni", "the",
-         "and", "kya", "hai", "hain", "karo", "kar", "dijiye", "chalo", "chaliye"}
+         "and", "kya", "hai", "hain", "karo", "kar", "dijiye", "chalo", "chaliye", "toyota", "galaxy", "mera", "meri",
+         "mere", "number", "mobile", "phone", "name", "haan", "ji", "okay", "theek", "thik", "tell", "about", "what", "which",
+         "where", "how", "can", "could", "would", "who", "your", "our", "are", "was", "for", "from", "with", "you",
+         "car", "cars", "vehicle", "vehicles", "more", "detail", "details", "information", "info", "thanks", "thank",
+         "shukriya", "hello"}
 # the site's default <title>, carried by pages that have none of their own: never shown as a page name
 GENERIC_TITLE = re.compile(r"used\s*&\s*out-of-warranty|^auto car repair$", re.I)
 
@@ -90,21 +95,31 @@ def _words(text: str) -> set[str]:
     return {w for w in re.findall(r"[a-z]{3,}", (text or "").lower()) if w not in STOP}
 
 
+def page_terms(text: str) -> set[str]:
+    """Topic words worth sending to the site index; excludes filler and personal/contact details."""
+    return _words(text)
+
+
 def from_kb(hits: list[dict] | None, site: str, text: str = "") -> dict | None:
-    """A real page of this website from the knowledge results (no Q&A anchors, no other hosts) whose URL or
-    title carries a word the customer said. A loosely related result ("parts" -> /windshield-repair) is
+    """A real page of this website from the knowledge results (no Q&A anchors, assets or other hosts) whose URL,
+    title or heading carries a word the customer said. A loosely related result ("parts" -> /windshield-repair) is
     not a page they asked for, so it is never opened."""
     host = urlparse(site or "").netloc.lower().removeprefix("www.")
-    asked = _words(text)
+    asked = page_terms(text)
+    if not asked:
+        return None
     for h in hits or []:
         u = urlparse(h.get("url") or "")
-        if not host or u.netloc.lower().removeprefix("www.") != host or u.fragment or h.get("page_type") == "qa":
+        if (not host or u.netloc.lower().removeprefix("www.") != host or h.get("page_type") == "qa"
+                or u.path.lower().endswith((".pdf", ".jpg", ".jpeg", ".png", ".webp"))):
             continue
         title = (h.get("title") or "").split("|")[0].strip()
         if not u.path or u.path == "/":
             continue
-        named = _words(u.path.replace("-", " ").replace("/", " ")) | (set() if GENERIC_TITLE.search(title) else _words(title))
-        if asked and not any(a in n or n in a for a in asked for n in named if min(len(a), len(n)) >= 4):
+        named = (page_terms(u.path.replace("-", " ").replace("/", " "))
+                 | (set() if GENERIC_TITLE.search(title) else page_terms(title))
+                 | page_terms(h.get("heading") or ""))
+        if not any(a in n or n in a for a in asked for n in named if min(len(a), len(n)) >= 4):
             continue
         if not title or GENERIC_TITLE.search(title):
             title = u.path.strip("/").split("/")[-1].replace("-", " ").title()

@@ -1,0 +1,191 @@
+/* 2026-12-12 owner "pehli image jaisa UI": the split card (html.split). A light rounded card: her video on top, one main
+   button, Mic / Speaker / End with labels, the chat with suggested topics, a text box. Everything is scoped to
+   html.split body:not(.mini): the mini photo and ?ui=classic keep the old look. Loaded by embed.html, flag HUMAN_BOT_UI. */
+.ctl, .cta, .topics, .spkdot { display:none; }
+html.split { --ink2:#121317; --soft:#e2e3e6; --card:#f7f7f8; --pad:12px; --vh0:min(calc((100vw - 2*var(--pad)) * .5632), 40vh); background:var(--card); }
+html.split body:not(.mini) { display:flex; flex-direction:column; gap:10px; height:100%; background:var(--card); color:var(--ink2);
+  padding:calc(var(--pad) + env(safe-area-inset-top, 0px)) var(--pad) calc(8px + env(safe-area-inset-bottom, 0px)); --headroom:calc(var(--vh0) * .035); --bodyto:755; }
+
+/* ---- her video */
+html.split body:not(.mini) .stage { position:relative; inset:auto; top:auto; bottom:auto; order:1; flex:none; width:100%; height:var(--vh0); border-radius:24px; isolation:isolate; }
+html.split body:not(.mini) .stage:before { border-radius:24px; display:block; z-index:5; }
+html.split body:not(.mini) .stage:after { display:none !important; }
+/* 2026-12-12 owner: the blurred showroom stays (tried the site car line-up, split_cars.jpg; owner went back) */
+html.split.splita body:not(.mini) .stage:not(.live) { background:#d9d6d2 url(/split_room.jpg) center/cover no-repeat; }
+html.split.splita body:not(.mini) .stage .sun, html.split.splita body:not(.mini) .stage:not(.live) img.bodybg { display:none !important; }
+html.split.bhalf body:not(.mini) .stage:not(.live) .gest { --u:calc((var(--vh0) - var(--headroom)) / var(--bodyto)); }
+html.split body:not(.mini) .load { inset:auto; left:var(--pad); right:var(--pad); top:calc(var(--pad) + env(safe-area-inset-top, 0px)); height:var(--vh0); border-radius:24px; background:rgba(235,233,230,.72); color:#3a3d45; z-index:3; }
+html.split body:not(.mini) .load .spin { border-color:rgba(18,19,23,.15); border-top-color:#eb0a1e; }
+html.split body:not(.mini) .chips { display:none; }
+
+/* ---- the dark round minimise button (a cross, owner 2026-12-16) at the corner; the name and the state live elsewhere */
+html.split body:not(.mini) header { display:block; min-height:0; top:calc(var(--pad) + 10px + env(safe-area-inset-top, 0px)); left:auto; right:calc(var(--pad) + 10px); width:auto; padding:0; background:none; z-index:8; }
+html.split body:not(.mini) header :is(.who, .live), html.split body:not(.mini) #closebtn { display:none; }
+html.split body:not(.mini) #sizebtn { width:34px; height:34px; margin:0; border-radius:999px; background:#000; color:#fff; position:relative; }
+html.split body:not(.mini) #sizebtn svg { display:none; }
+html.split body:not(.mini) #sizebtn:before { content:""; width:19px; height:19px; transform:rotate(45deg); background:linear-gradient(#fff, #fff) center/100% 2.5px no-repeat, linear-gradient(#fff, #fff) center/2.5px 100% no-repeat; }
+html.split body:not(.mini) #sizebtn:after { content:""; position:absolute; inset:-7px; }   /* a full-size touch target */
+html.split body:not(.mini) #sizebtn:hover { background:#33353c; }
+html.split body:not(.mini) .net { top:calc(var(--pad) + 10px); }
+
+/* state pill on the video (was the "ear"): listening / thinking / mic blocked */
+html.split body:not(.mini) .ear { bottom:auto; top:calc(var(--pad) + env(safe-area-inset-top, 0px) + var(--vh0) - 12px); transform:translate(-50%, -100%); z-index:6; padding:6px 14px; font-size:12.5px; background:rgba(20,21,25,.84); }
+html.split body.sunti:not(.speaking, .mini) .ear { display:flex; }
+html.split body:not(.mini) .ebars { height:16px; }
+html.split body.pre:not(.mini) .ear { display:none; }
+
+/* ---- main button, Speaker / End */
+html.split body:not(.mini) .cta { order:2; flex:none; display:block; width:100%; min-height:40px; border:0; border-radius:999px; background:var(--ink2); color:#fff; font:600 14px/1 inherit; font-family:inherit; cursor:pointer; transition:background .15s ease; }
+html.split body:not(.mini) .cta:hover { background:#eb0a1e; }
+html.split body:not(.mini) .ctl { order:3; flex:none; display:flex; justify-content:center; gap:14px; }
+html.split body:not(.mini) .ctl .c { display:grid; justify-items:center; gap:2px; min-width:62px; cursor:pointer; font-size:11.5px; line-height:1.2; color:#34363d; position:relative; }
+html.split body:not(.mini) .ctl button { --s:36px; width:36px; height:36px; display:grid; place-items:center; padding:0; border:0; border-radius:50%; background:none; box-shadow:none; color:var(--ink2); position:relative; cursor:pointer; transform:none; animation:none; }
+html.split body:not(.mini) .ctl button:hover { background:#e9eaed; box-shadow:none; }
+html.split body:not(.mini) .ctl button svg { width:23px; height:23px; }
+html.split body:not(.mini) .ctl .off:after { content:""; position:absolute; inset:auto; left:5px; top:17px; width:26px; height:2.5px; border:0; border-radius:2px; background:#eb0a1e; transform:rotate(45deg); opacity:1; animation:none; box-shadow:0 0 0 1.5px var(--card); }
+html.split body:not(.mini) .ctl #endbtn { color:#d40c1d; }
+html.split body.pre:not(.mini) .ctl { display:none; }
+html.split body:not(.mini) :is(.cta, .ctl button, .topics button, #sizebtn, #send, #mic, .start button):focus-visible { outline:2px solid #1b56c4; outline-offset:2px; }
+
+/* ---- the chat: the whole conversation, scrollable */
+html.split body:not(.mini) #log { order:4; position:relative; inset:auto; left:auto; right:auto; bottom:auto !important; flex:1 1 0; min-height:0; max-height:none !important; width:100%; margin:0; padding:4px 0 2px; overflow-y:auto; overscroll-behavior:contain; pointer-events:auto;
+  display:flex; flex-direction:column; justify-content:flex-start; align-items:flex-start; gap:7px; }
+html.split body:not(.mini) #log > :first-child { margin-top:auto; }
+html.split body:not(.mini) .msg { flex:none; max-width:84%; margin-bottom:0; padding:9px 14px; border:0; border-radius:18px; font-size:14px; line-height:1.4; text-align:left; text-shadow:none; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; opacity:1; overflow-wrap:anywhere; pointer-events:auto; user-select:text; }
+html.split body:not(.mini) .msg.bot { align-self:flex-start; background:var(--soft); color:#17181c; }
+html.split body:not(.mini) .msg.user { align-self:flex-end; background:var(--ink2); color:#fff; }
+html.split body:not(.mini) .msg a { color:#1b56c4 !important; }
+html.split body:not(.mini) .msg.bc { color:#5d616b; padding:0 4px; font-size:12.5px; }
+html.split body:not(.mini) .msg.bc.michelp { max-width:94%; padding:8px 12px; border-radius:14px; background:#fdecee; color:#5b1119; font-size:13px; font-style:normal; }
+html.split body:not(.mini) .msg.acts { max-width:100%; padding:0; }
+html.split body:not(.mini) .msg.acts a.act { background:#fff; color:#17181c !important; border:1px solid #b9bcc4; text-decoration:none; }
+html.split body:not(.mini) .msg.acts a.act.whatsapp { background:#128c4b; border-color:#128c4b; color:#fff !important; }
+html.split body:not(.mini) .msg.acts a.act.call { background:#1a5fc8; border-color:#1a5fc8; color:#fff !important; }
+html.split body:not(.mini) .typing i { background:#6c707a; }
+html.split body:not(.mini) .topics { display:grid; grid-template-columns:1fr 1fr; gap:7px; width:100%; flex:none; padding:4px 1px 2px; }
+html.split body:not(.mini) .topics small { grid-column:1/-1; font-size:11px; color:#676b75; }
+html.split body:not(.mini) .topics button { min-height:32px; padding:5px 8px; border:1px solid #3d4049; border-radius:999px; background:#ebecef; color:#17181c; font:500 12.5px/1.2 inherit; font-family:inherit; cursor:pointer; }
+html.split body:not(.mini) .topics button:hover { background:#fff; border-color:#eb0a1e; }
+
+/* before the conversation */
+html.split body:not(.mini) .start:not(.hide) { order:4; position:relative; inset:auto; flex:1 1 0; min-height:0; align-content:center; background:none; color:#3a3d45; padding:0 12px; }
+html.split body:not(.mini) .start p { font-size:14px; line-height:1.45; opacity:1; text-shadow:none; max-width:300px; }
+html.split body:not(.mini) .start button { background:#eb0a1e; box-shadow:none; padding:12px 26px; }
+
+/* ---- text box */
+html.split body:not(.mini) .composer { order:5; position:relative; inset:auto; flex:none; width:100%; padding:0; background:none; }
+html.split body:not(.mini) .field { height:44px; padding:0 5px 0 16px; background:#fff; border:1px solid #9a9ea8; -webkit-backdrop-filter:none; backdrop-filter:none; }
+html.split body:not(.mini) .field:focus-within { border-color:var(--ink2); background:#fff; }
+html.split body:not(.mini) .composer .field input { color:#17181c; font-size:15px; }
+html.split body:not(.mini) .composer .field input::placeholder { color:#757a85; }
+html.split body:not(.mini) .field .icon.send { --s:36px; background:var(--ink2); border:0; color:#fff; box-shadow:none; }
+/* 2026-12-16 owner, like WhatsApp: an empty box shows the mic, typed text the send arrow, in the same place. The states of the
+   mic: listening green, hearing the customer red, Neha speaking a green mic (tap = cut in), muted / blocked a red slash. */
+html.split body:not(.mini) .field input:placeholder-shown ~ .icon.send, html.split body:not(.mini) .field input:not(:placeholder-shown) ~ #mic { display:none; }
+html.split body:not(.mini) .field #mic { --s:36px; border:0 !important; background:none !important; box-shadow:none !important; color:var(--ink2) !important; animation:none !important; transform:none !important; -webkit-backdrop-filter:none; backdrop-filter:none; }
+html.split body:not(.mini) .field #mic svg { width:23px; height:23px; filter:none; }
+html.split body:not(.mini) .field #mic:hover { background:#e9eaed !important; }
+html.split body:not(.mini) .field #mic.hold { color:#0c7a43 !important; }
+html.split body:where(.listening, .sunti:not(.speaking, .thinking)):not(.mini) .field #mic { background:#dff5e8 !important; color:#0c7a43 !important; }
+html.split body.hearing:not(.mini) .field #mic { background:#fde3e5 !important; color:#c40d1e !important; }
+html.split body:is(.muted, .micoff):not(.mini) .field #mic { background:none !important; color:var(--ink2) !important; }
+html.split body:not(.mini) .field :is(#mic, .icon.send):before { content:"" !important; display:block !important; position:absolute; inset:-5px !important; width:auto; height:auto; border:0 !important; border-radius:50%; background:none !important; box-shadow:none !important; opacity:1; transform:none; animation:none !important; }   /* a full-size touch target */
+html.split body:not(.mini) .field #mic:after { display:none; }
+html.split body:is(.muted, .micoff):not(.mini) .field #mic:after { content:""; display:block; position:absolute; inset:auto; left:5px; top:17px; width:26px; height:2.5px; border:0; border-radius:2px; background:#eb0a1e; transform:rotate(45deg); opacity:1; animation:none; z-index:3; box-shadow:0 0 0 1.5px #fff; }
+html.split body:not(.mini) .field .icon.send svg { width:18px; height:18px; transform:none; }
+html.split body:not(.mini) .hint { display:none !important; }
+html.split body:not(.mini) .note { order:6; position:static; flex:none; margin:-4px 0 0; padding:0 4px; font-size:10px; line-height:1.3; color:#676b75; opacity:1 !important; }
+html.split body.pre:not(.mini) .note { display:block; }
+
+/* ---- request form and contact sheet: they take the chat's place */
+html.split body:not(.mini) .lf:not([hidden]) { order:4; position:relative; inset:auto; left:auto; right:auto; bottom:auto; width:100%; flex:1 1 0; min-height:0; overflow-y:auto; z-index:1; }
+html.split body:not(.mini) .lf-card { background:#fff; border:1px solid #d5d7dc; border-radius:18px; color:#17181c; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; padding:12px 14px; }
+html.split body:not(.mini) .lf-top small, html.split body:not(.mini) .lf-review dt, html.split body:not(.mini) .cp-num { color:#5d616b; }
+html.split body:not(.mini) .lf-x { background:#ebecef; color:#17181c; }
+html.split body:not(.mini) .lf-bar { background:#e6e7ea; } html.split body:not(.mini) .lf-bar i { background:#eb0a1e; }
+html.split body:not(.mini) .lf label { color:#34363d; }
+html.split body:not(.mini) .lf input { color:#17181c; background:#fff; border-color:#9a9ea8; }
+html.split body:not(.mini) .lf input::placeholder { color:#757a85; }
+html.split body:not(.mini) .lf-chips button { color:#17181c; background:#f1f2f4; border-color:#9a9ea8; }
+html.split body:not(.mini) .lf-chips button[aria-pressed="true"] { background:var(--ink2); color:#fff; border-color:var(--ink2); }
+html.split body:not(.mini) .lf-err { color:#b80c1b; }
+html.split body:not(.mini) .lf-nav button { color:#17181c; background:#f1f2f4; border-color:#9a9ea8; }
+html.split body:not(.mini) .lf-nav button.pri { background:var(--ink2); color:#fff; border-color:var(--ink2); }
+html.split body:not(.mini) .cp-btns a { color:#17181c; background:#f1f2f4; border-color:#9a9ea8; }
+html.split body:not(.mini) .cp-btns a.call { background:#1a5fc8; border-color:#1a5fc8; color:#fff; }
+html.split body:not(.mini) .cp-btns a.whatsapp { background:#128c4b; border-color:#128c4b; color:#fff; }
+
+/* 2026-12-15 owner's screenshots: a bubble sliced under the buttons, an old scrollbar with arrows, a chat of ~2 lines.
+   split_ui.js sets .more (older lines above) and .cut (a sliver of an old bubble at the top edge, hidden until she scrolls). */
+html.split body:not(.mini) #log.more { -webkit-mask-image:linear-gradient(180deg, transparent 0, #000 12px); mask-image:linear-gradient(180deg, transparent 0, #000 12px); }
+html.split body:not(.mini) #log > .cut { visibility:hidden; }
+html.split body:not(.mini) #log:focus-visible { outline:2px solid #1b56c4; outline-offset:2px; border-radius:8px; }
+html.split body:not(.mini) :is(#log, .lf)::-webkit-scrollbar { width:5px; }
+html.split body:not(.mini) :is(#log, .lf)::-webkit-scrollbar-button { display:none; width:0; height:0; }
+html.split body:not(.mini) :is(#log, .lf)::-webkit-scrollbar-track { background:transparent; }
+html.split body:not(.mini) :is(#log, .lf)::-webkit-scrollbar-thumb { background:#c9ccd2; border-radius:99px; }
+@supports not selector(::-webkit-scrollbar) { html.split body:not(.mini) :is(#log, .lf) { scrollbar-width:thin; scrollbar-color:#c9ccd2 transparent; } }
+/* laptop windows: a little less video, each label beside its icon; the space goes to the chat */
+@media (max-height:640px) and (min-height:471px) {
+  html.split { --vh0:min(calc((100vw - 2*var(--pad)) * .5632), 31vh); }
+  html.split body:not(.mini) { gap:6px; }
+  html.split body:not(.mini) .cta { min-height:36px; }
+  html.split body:not(.mini) .ctl .c { grid-template-columns:auto auto; align-items:center; gap:3px; padding-right:6px; }
+  html.split body:not(.mini) .ctl button { --s:30px; width:30px; height:30px; }
+  html.split body:not(.mini) .ctl .off:after { left:2px; top:14px; }
+  html.split body:not(.mini) .topics { gap:6px; padding-top:0; }
+  html.split body:not(.mini) .note { margin-top:-2px; }
+}
+
+/* phones: the on-screen keyboard leaves ~300-400 px: video, chat and text box only */
+@media (max-width:520px) and (min-height:641px), (max-width:520px) and (max-height:470px) {
+  html.split { --vh0:min(calc((100vw - 2*var(--pad)) * .62), 38vh); }
+}
+@media (max-width:520px) {
+  html.split body:not(.mini) .composer .field input { font-size:16px; }
+}
+@media (max-height:470px) {
+  html.split body:not(.mini) { gap:7px; }
+  html.split body:not(.mini) .cta, html.split body:not(.mini) .ctl, html.split body:not(.mini) .note { display:none; }
+}
+/* landscape phones: the video on the left, the chat on the right */
+@media (max-height:470px) and (min-width:560px) {
+  html.split { --vh0:calc(100vh - 78px); }
+  html.split body:not(.mini) { display:grid; grid-template-columns:44vw minmax(0, 1fr); grid-template-rows:minmax(0, 1fr) auto; column-gap:12px; }
+  html.split body:not(.mini) .stage { grid-column:1; grid-row:1; }
+  html.split body:not(.mini) header { right:auto; left:calc(var(--pad) + 44vw - 44px); }   /* the minimise button stays on the video */
+  html.split body:not(.mini) .ctl { display:flex; grid-column:1; grid-row:2; } html.split body:not(.mini) .ctl .c { font-size:0; gap:0; }
+  html.split body:not(.mini) :is(#log, .start, .lf) { grid-column:2; grid-row:1; }
+  html.split body:not(.mini) .composer { grid-column:2; grid-row:2; }
+  html.split body:not(.mini) :is(.ear, .load) { left:calc(var(--pad) + 22vw); right:auto; } html.split body:not(.mini) .load { left:var(--pad); width:44vw; }
+}
+/* Safari / iPhone (no transparent video): her clips carry the cream backdrop; it fades out into the same tone */
+html.split:not(.splita) body:not(.mini) .stage:not(.live) { background:linear-gradient(180deg, #f1d3a7 0%, #f2d6ae 24%, #f2d6ad 48%, #f0d0a2 72%, #efcd9e 100%) left/50% 100% no-repeat, linear-gradient(180deg, #f7dcad 0%, #f6deb3 24%, #f4dab0 48%, #f2d2a4 72%, #f1cf9f 100%) right/50% 100% no-repeat; }
+html.split:not(.splita) body:not(.mini) .stage:not(.live) .sway { --half:calc((var(--vh0) - var(--headroom)) / var(--bodyto) * 396); --m:linear-gradient(90deg, transparent calc(50% - var(--half)), #000 calc(50% - var(--half) + 26px), #000 calc(50% + var(--half) - 26px), transparent calc(50% + var(--half))); -webkit-mask-image:var(--m); mask-image:var(--m); }
+/* HeyGen takes (split_hg.js): canvas 640x892 = portrait rows -40..852, on the same 1.06 frame as every face layer */
+.gest .hg, .gest img.crown { display:none; }
+html.splita .gest .hgw { position:absolute; inset:0; z-index:3; pointer-events:none; transform-origin:50% 100%; will-change:transform; }
+html.splita body:not(.mini) .stage:not(.live) .gest .hg { display:block; position:absolute; left:0; width:100%; top:-4.6948%; height:104.6948%; object-fit:fill; transform:scale(1.06); transform-origin:50% 52.2422%; opacity:0; pointer-events:none; transition:opacity .07s linear; z-index:3; }
+html.splita body:not(.mini) .stage:not(.live) .gest .hg.on { opacity:1; }
+html.splita body:not(.mini) .stage:not(.live) .gest img.crown { display:block; position:absolute; left:0; width:100%; top:-4.6948%; height:8.9202%; transform:scale(1.06); transform-origin:50% 613.158%; pointer-events:none; z-index:2; }
+html.splita body:not(.mini) .stage.hgon:not(.live) .gest > :not(.hg):not(.hgw):not(#bodyplate) { opacity:0 !important; transition:opacity .01s linear .08s !important; }
+/* the listening chip sits in the free top-left corner of the video, so her hands and shirt stay visible */
+html.split body:not(.micoff):not(.mini) #ear { left:20px !important; right:auto !important; top:20px !important; bottom:auto !important; transform:none !important; max-width:128px; padding:5px 10px !important; font-size:11px !important; }
+html.split body:not(.micoff):not(.mini) #ear .elbl { font-size:11px !important; line-height:1.25; white-space:normal; }
+html.split body:not(.micoff):not(.mini) #ear .ebars { display:none; }
+/* 2026-12-12 owner "pura head nahi aa raha": the mini photo. The 1.28 zoom cut her hair off; now no zoom, the whole figure
+   a little lower, the crown piece on top (the clips end at her hairline) and the same showroom behind her as in the card. */
+html.split body.mini .stage:not(.live) { transform:none; }
+html.split body.mini .stage:before { display:none; }
+html.split.splita body.mini { --headroom:7vh; }
+html.split.splita body.mini .stage:not(.live) { background:#d9d6d2 url(/split_room.jpg) center/cover no-repeat; }
+html.split.splita body.mini .stage .sun, html.split.splita body.mini .stage:not(.live) img.bodybg { display:none !important; }
+html.split.splita body.mini .stage:not(.live) .gest img.crown { display:block; position:absolute; left:0; width:100%; top:-4.6948%; height:8.9202%; transform:scale(1.06); transform-origin:50% 613.158%; pointer-events:none; z-index:2; }
+html.split body.mini .stage:after { height:22%; opacity:.6; }
+/* 2026-12-16 owner "chhote card ka bhi reaction theek karo": the mini photo showed the old still portrait (only its lips moved).
+   Now the same filmed Neha as the full card: greeting, listening, thinking, expressions. The box keeps the takes' 640x852 shape. */
+html.split.splita body.mini .stage:not(.live) { container-type:size; }
+html.split.splita body.mini .stage:not(.live) .gest { --u:max(calc(100cqw / 665), calc((100cqh - var(--headroom)) / 852)); inset:auto; top:0; width:calc(var(--u) * 640); height:calc(var(--u) * 852); left:calc(50cqw - var(--u) * 320); }
+html.split.splita body.mini .stage:not(.live) .gest .hg { display:block; position:absolute; left:0; width:100%; top:-4.6948%; height:104.6948%; object-fit:fill; transform:scale(1.06); transform-origin:50% 52.2422%; opacity:0; pointer-events:none; transition:opacity .07s linear; z-index:3; }
+html.split.splita body.mini .stage:not(.live) .gest .hg.on { opacity:1; }
+html.split.splita body.mini .stage.hgon:not(.live) .gest > :not(.hg):not(.hgw):not(#bodyplate) { opacity:0 !important; transition:opacity .01s linear .08s !important; }

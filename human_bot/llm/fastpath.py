@@ -566,7 +566,8 @@ STATUS: dict = {"rows": 0, "loaded_at": None, "error": None, "load_ms": None}
 
 def rows_from_json(data: dict) -> list[Row]:
     return [Row(r.get("url", ""), list(r.get("questions") or []), (r.get("answer") or "").strip(),
-                (r.get("answer_en") or "").strip()) for r in data.get("rows") or []]
+                (r.get("answer_en") or "").strip())
+            for r in data.get("rows") or [] if not r.get("held")]     # held = waiting for the owner, never spoken
 
 
 # The last good row set, kept on disk (human_bot/data is git-ignored: the rows come from private call notes). A start-up
@@ -623,12 +624,16 @@ def load(kb_url: str, website_id: str, admin_key: str = "", timeout: float = 60.
                                      headers={"x-api-key": admin_key} if admin_key else {})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             data = json.loads(r.read().decode("utf-8"))
-        rows = rows_from_json(data)
+        # This endpoint is for private customer-call Q&A only. Public website_qa records are
+        # searched through /api/knowledge/search and must never enter this deterministic fast path.
+        safe_data = {"rows": [r for r in data.get("rows") or []
+                              if str(r.get("url") or "").startswith("qa://")]}
+        rows = rows_from_json(safe_data)
         if not rows and _FAST is not None:
-            raise ValueError("kb returned no rows; keeping the current index")
+            raise ValueError("kb returned no private call-QA rows; keeping the current index")
         fp = _install(FastPath(rows), t0, "kb")
         if rows:
-            _save_snapshot(data, snapshot)
+            _save_snapshot(safe_data, snapshot)
         return fp
     except Exception as ex:  # noqa: BLE001
         STATUS["error"] = f"{type(ex).__name__}: {ex}"[:200]

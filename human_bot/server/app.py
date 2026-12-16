@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import inspect
 import itertools
 import json
 import math
@@ -190,10 +191,15 @@ from crm import site_form  # noqa: E402
 from crm.service_request import SERVICE_GUIDE, SERVICE_SLUG, REG_RE as SR_REG_RE, corrected_name, form_asked, form_prefill, form_reason, is_hold, is_question, phone_in, validate_form, wants_booking  # noqa: E402
 from llm import urdu_deva  # noqa: E402
 from crm.service_request import _DIGIT_WORDS as SR_DIGIT_WORDS, turn_slots as sr_turn_slots  # noqa: E402
-from llm.pages import about_line, find_page, named_service, named_services, page_line, service_page, topic_page, wants_service, wants_some_service, with_roman, overview as pages_overview  # noqa: E402
+from llm.pages import (
+    about_line, find_page, from_kb, named_service, named_services, page_line, page_terms,
+    service_page, topic_page, wants_service, wants_some_service, with_roman, overview as pages_overview,
+)  # noqa: E402
 from llm import intents as meaning  # noqa: E402  (meaning-based service / intent matcher, an extra signal)
 from llm import hindi_script  # noqa: E402
+from llm import popup  # noqa: E402  (the request forms beside the card)
 from llm import toyota  # noqa: E402  (Galaxy Toyota data answers + booking flows)
+from llm import talklang  # noqa: E402  (one language for the whole voice talk)
 NAV_ON = os.getenv("HUMAN_BOT_NAV", "1").strip().lower() not in ("0", "false", "no", "off")    # "page dikhao" navigation
 _RT_COMPARE_RE = re.compile(r"\b(?:vs|versus|compare\w*|comparison|muqabla|mukabla)\b|तुलना", re.I)
 _TEL_RE = re.compile(r"^tel:\+91[6-9]\d{9}$")
@@ -1614,7 +1620,7 @@ EN_OPENER = {"haan": "Yes", "haan ji": "Yes", "ji haan": "Yes", "ji": "Yes", "ac
 from llm.language import detect as detect_language  # noqa: E402
 from crm.service_request import asked_confirmation, collect as sr_collect, is_no as sr_is_no, is_yes as sr_is_yes, missing as sr_missing, prompt_block as sr_prompt_block, summary_line as sr_summary, wants_request as sr_wants  # noqa: E402
 from llm.knowledge import status as kb_status  # noqa: E402
-from llm import anam_avatar, did_avatar, simli_avatar  # noqa: E402
+from llm import did_avatar, simli_avatar  # noqa: E402
 
 
 def avatar_status() -> dict:
@@ -1668,8 +1674,187 @@ RT_KB_TIMEOUT_S = float(os.getenv("HUMAN_BOT_RT_KB_TIMEOUT_S", "1.2"))
 import concurrent.futures as _cf  # noqa: E402
 _RT_KB_POOL = _cf.ThreadPoolExecutor(max_workers=4, thread_name_prefix="rt-kb")
 # "dusra model batao", "koi aur gaadi", "another car": not the car talked about earlier (toyota_answer, 2026-12-10)
+# 2026-12-15: "service kitne km par?" / "gaadi ka accident ho gaya" after a Hyryder talk got the Hyryder's specs as its answer
+RT_OWNER_TOPIC_RE = re.compile(r"\b(servic\w*|accident\w*|insur\w*|claims?|polic(?:y|ies)|premium|workshop|bodyshop|body\s+shop|dent\w*|scratch\w*|"
+                               r"repair\w*|breakdown|towing|rsa|roadside|puncture|takkar|thuk|kharab|oil\s+change|alignment|detailing|documents?)\b|"
+                               r"सर्विस|एक्सीडेंट|एक्सिडेंट|इंश्योरेंस|इन्श्योरेंस|बीमा|क्लेम|रिपेयर|खराब|टक्कर|डेंट", re.I)
+RT_SAME_CAR_FUEL_RE = re.compile(r"(?:(?:ye|yeh|is|isme|ismein|usme|usmein|wo|woh|it|is\s+it|does\s+it)\s+)?(?:petrol|diesel|cng|hybrid)(?:\s+(?:me|mein|wali|hai|he|ya|or|petrol|diesel|cng|hybrid|aati|aata|milti|bhi|version|engine|kya))*\s*[?.]*", re.I)
+# 2026-12-16 (12 real talks through the voice model): what the talk is about, for a question that does not repeat it
+RT_PLACE_KIND_RE = re.compile(r"\b(showrooms?|shoroom|test\s*drive|u-?\s?trust|service|workshop|body\s*shop|insurance|price|on[- ]?road)\b|शोरूम|टेस्ट\s*ड्राइव|सर्विस", re.I)
+RT_SERVICE_TALK_RE = re.compile(r"\b(servic\w*|workshop|repair\w*|brakes?|awaa?z|noise|kharab|problem|dikkat|battery|clutch|oil\s+change|alignment|ac\s+(?:thanda|cooling)|tyres?|puncture)\b|सर्विस|रिपेयर|ब्रेक|आवाज|खराब|दिक्कत", re.I)
+RT_BUY_TALK_RE = re.compile(r"\b(test\s*drive|showroom|nayi\s+(?:gaadi|car)|new\s+car|price|quotation|exchange|bechn\w*)\b|टेस्ट\s*ड्राइव|शोरूम|नई\s*गाड़ी", re.I)
+RT_SELL_TALK_RE = re.compile(r"\bbech\w*|\bsell\b|u-?\s?trust|purani\s+(?:gaadi|gadi|car)|exchange|बेच|एक्सचेंज", re.I)
+RT_INSPECT_RE = re.compile(r"\b(inspection|evaluat\w*|valuation|check\s+(?:kahan|kaha|kaun))\b|इंस्पेक्शन", re.I)
+RT_PLAN_TALK_RE = re.compile(r"\b(smiles?|amc|maintenance\s+plan|annual\s+maintenance)\b|स्माइल", re.I)
+RT_PRICE_ASK_RE = re.compile(r"\b(price|kitne\s+(?:ka|ki|ke)|kitna|cost|charges?|keemat|kimat|daam)\b|कितन|कीमत|प्राइस", re.I)
+
+
+RT_HOT_RE = re.compile(r"\b(engine|gaadi|gadi|car|temperature)\b.{0,25}\b(garam|overheat\w*|heat)\b|\boverheat\w*|इंजन.{0,12}गर(?:म|्म)", re.I)
+RT_STRANDED_RE = re.compile(r"\b(raa?ste|road|highway|beech)\b.{0,20}\b(band|ruk|kharab)\b|\b(broke\s+down|stranded|breakdown\s+ho)\b|रास्ते.{0,12}(?:बंद|रुक|खराब)", re.I)
+
+
+def rt_safety(q: str, en: bool, persona: dict | None) -> str:
+    """Danger first, in the voice call too (2026-12-16: "gaadi se dhuan aa raha hai" got "confirm nahi kar sakti"): the fixed
+    lines of persona/guardrails.py, without their towing / pick-up promises (not confirmed by the dealership)."""
+    from persona import guardrails as _g
+    text = with_roman(q)
+    gr = _g.check(text, en, persona)
+    end = "Once you are safe, I'll have the service team call you. What is your number?" if en else "Aap safe ho jaayein, phir main service team se call karwati hoon. Aapka number?"
+    if gr and gr.kind in SAFETY_GUARDS and gr.kind not in ("injection",):
+        keep = [x for x in re.split(r"(?<=[.!?।])\s+", gr.line.strip()) if not re.search(r"towing|pick\s*-?\s*up|टोइंग|पिकअप", x, re.I)]
+        return " ".join(keep + [end]) if keep else ""
+    if RT_HOT_RE.search(text):
+        return ("Please stop at a safe place, switch off the engine and let it cool; do not open the radiator cap while it is hot. " if en else
+                "Gaadi surakshit jagah side mein rok kar engine band kar dijiye aur thanda hone dijiye; garam engine mein radiator ka dhakkan mat kholiye. ") + end
+    if RT_STRANDED_RE.search(text):
+        return ("Please get to the side safely, put the hazard lights on and stand away from the traffic. " if en else
+                "Pehle surakshit jagah side mein aa jaiye, hazard light on kar dijiye aur traffic se door khade rahiye. ") + end
+    return ""
+
+
+def rt_english(q: str, transcript: list, own: str | None = None) -> bool:
+    """English answer? The language of the whole talk (llm/talklang.py), from the customer's own turns. `own` = their latest words
+    when they are known ("" = not yet): then `q` is the model's wording, which says nothing once the customer has spoken."""
+    said = [str(t.get("text") or "") for t in transcript if t.get("role") == "user"]
+    last = q if own is None or not (said or own) else own
+    if last and (not said or said[-1] != last):
+        said.append(last)
+    return talklang.language(said) == "english"
+
+
+def rt_topic(q: str, transcript: list) -> str:
+    """The question with the one word the customer left out because the talk is already about it ("Okhla le aaun?" after a
+    brake noise = the service centre). Unchanged when the question itself says what it is about."""
+    said = [str(t.get("text") or "") for t in transcript[-12:] if t.get("role") == "user"]
+    if said and said[-1].strip() == q.strip():
+        said = said[:-1]
+    said = said[-4:]
+    if re.search(r"\b(?:19|20)\d\d\b", q) and toyota.find_models(q) and not RT_PRICE_ASK_RE.search(q) and any(re.search(r"\bbech\w*|\bsell\b|बेच", x, re.I) for x in said):
+        return "purani gaadi bechni hai, evaluation"   # "Innova Crysta 2018 hai" is the car they sell, not one they want to buy
+    if RT_INSPECT_RE.search(q) and any(RT_SELL_TALK_RE.search(x) for x in said) and not RT_SERVICE_TALK_RE.search(q):
+        return "purani gaadi bechni hai, evaluation"
+    if toyota.FUEL_RE.search(q) and not toyota.find_models(q) and not re.search(r"seat", q, re.I):
+        n = next((m.group(1) for x in reversed(said) if (m := re.search(r"\b([5-8])\s*-?\s*seat", x, re.I))), "")
+        if n and not any(toyota.find_models(x) for x in said[-2:]):
+            return q.rstrip(" ?.!") + f" {n} seater"      # "7 seater for my family", then "petrol automatic": still a 7 seater
+    if toyota.find_area(q) and not RT_PLACE_KIND_RE.search(q):
+        for x in reversed(said):
+            if RT_BUY_TALK_RE.search(x):
+                break
+            if RT_SERVICE_TALK_RE.search(x):
+                return q.rstrip(" ?.!") + " service centre"
+    return q
+
+
 RT_OTHER_CAR_RE = re.compile(r"\b(dusr\w*|doosr\w*|dusre|aur\s+koi|koi\s+aur|another|other|different|alag|baaki|baki|"
                              r"aur\s+(?:kaun|kon)\w*|which\s+(?:car|model))\b|दूसर|और\s*कोई|कोई\s*और|अलग|बाकी", re.I)
+
+
+RT_CAR_FACT_RE = re.compile(r"\b(us(?:ka|ki|ke|me|mein|mai|par)|is(?:ka|ki|ke|me|mein|mai|par)|its|mileage|average|price|keemat|kimat|daam|emi|"
+                            r"colou?rs?|variants?|features?|engine|boot|seats?|sunroof|airbags?|safety)\b", re.I)
+
+
+def rt_heard_car(q: str, heard: str) -> str:
+    """The realtime model hears the audio itself and may take one car for another (2026-12-15 real-voice test: "Taisor par
+    offer" reached the tool as "Fortuner par offer"). The caption is a second listener: when each names exactly one car and
+    they differ, the question is asked about the car in the caption, the one the customer sees on the screen."""
+    said, got = toyota.find_models(q), toyota.find_models(with_roman(heard)) if heard else []
+    if not said and len(got) == 1:      # a spelling no alias covers ("Taizor"): without this the car talked about before was taken
+        return toyota.data().by_key[got[0]]["name"] + " " + q
+    if len(said) != 1 or len(got) != 1 or said == got:
+        return q
+    out = q
+    for alias, key in toyota.data().aliases:          # longest alias first
+        if key == said[0]:
+            out = toyota._alias_re(alias).sub(" ", out.lower())
+    out = re.sub(r"\s+", " ", toyota.data().by_key[got[0]]["name"] + " " + out).strip()
+    if toyota.find_models(out) != got:                # a spelling the aliases do not cover: the customer's own words
+        out = heard
+    print(f"[rt] car heard as {said[0]}, caption says {got[0]}: caption used", flush=True)
+    return out
+
+
+# answers that are one question (need, budget, which service ...): said whole, rt_say would drop the question
+RT_ASK_KIND_RE = re.compile(r"^(need_|service_ask|service_centre|service_problem_ask|insurance_ask|finance_ask|emi_ask|mileage_ask|td_ask|td_name|confirm_ask|confirm_yes)")
+
+
+def rt_steps(s, q: str, en: bool, car: str = ""):
+    """Before the data rules (2026-12-16 real calls): the need questions of "new car lena h", a bare "service" (which part of it?), a
+    bare car name that answers "kaunse model ki EMI?", a CIBIL / bank question after an EMI. -> (Reply | None, the question to look up)"""
+    rk = (getattr(s, "rt_last", None) or ("", ""))[0]
+    if rk == "confirm_ask" and toyota.is_yes(q) and not toyota.is_no(q) and len(q.split()) <= 4:      # "haan" to the call back, not the car again
+        return toyota.Reply("confirm_yes", "For the call back, may I have your name?" if en else "Callback ke liye aapka naam bata dijiye?"), q
+    if rk in ("emi", "emi_ask") and car:           # "2 lakh, 5 saal" / "7 saal ki" / "20% down payment": the same car's EMI with that
+        got = toyota.emi_more(getattr(s, "rt_emi", ""), q, car, en, rk == "emi_ask")
+        if got:
+            s.rt_emi = got[1]
+            return got[0], q
+    known, s.rt_emi = getattr(s, "rt_emi", ""), ""
+    r = toyota.need_turn(s, q, en) or toyota.topic_followup(q, en, (getattr(s, "rt_last", None) or ("", ""))[0], car) or toyota.bare_topic(q, en, car)
+    if r is None:
+        said = [str(t.get("text") or "") for t in s.transcript if t.get("role") == "user"]
+        if said and said[-1].strip() == q.strip():
+            said = said[:-1]
+        kind, line = getattr(s, "rt_last", None) or ("", "")      # the previous answer from the data
+        last = toyota._last_bot(s)
+        r = toyota.loan_followup(q, en, kind in ("emi", "emi_ask", "loan", "finance_ask") or bool(toyota.LOAN_TALK_RE.search(last)))
+        if r is None:
+            prev = said[-1] if said else ""
+            q2 = toyota.bare_car_question(q, last, prev, kind) or toyota.bare_car_question(q, line, prev)
+            if q2 and toyota.TD_RE.search(q2):
+                if not getattr(s, "popup_open", ""):
+                    nm = toyota.short_name(toyota.find_models(q)[0])
+                    r = toyota.Reply("td_name", f"Sure, a test drive of the {nm}. May I have your name?" if en else f"{nm} ki test drive ke liye aapka naam bata dijiye?")
+            elif q2:
+                q = q2 + (toyota.same_terms(known) if kind == "emi" and q2.endswith("ki EMI") else "")
+    return r, q
+
+
+# the knowledge base tags its passages by department (2026-12-16); only a question that is plainly about one is narrowed to it
+RT_DEPARTMENTS = [(d, re.compile(rx, re.I)) for d, rx in (
+    ("insurance", r"\b(?:insurance|bima|beema|ncb|idv|zero\s*-?\s*dep\w*)\b|इंश्योरेंस|बीमा"), ("finance", r"\b(?:loan|emi|finance|cibil|down\s*-?\s*payment)\b|लोन|ईएमआई"),
+    ("used", r"\b(?:u-?\s?trust|second\s*hand|used\s+(?:car|toyota)\w*|purani\s+(?:gaadi|car))\b"), ("parts", r"\b(?:spare\s+parts?|genuine\s+parts?|accessor\w+)\b"),
+    ("service", r"\b(?:servic(?:e|ing)|workshop|denting|painting)\b|सर्विस"))]
+
+
+def rt_department(q: str) -> str:
+    """The one department a question is about, "" when none or more than one."""
+    hit = [d for d, rx in RT_DEPARTMENTS if rx.search(q or "")]
+    return hit[0] if len(hit) == 1 else ""
+
+
+# words that say nothing about the topic of a question (the rest must be in a website passage, rt_relevant)
+RT_STOP = frozenset((
+    "toyota galaxy car cars gaadi gadi gaadiya gaadiyan vehicle model aap aapka aapke aapki aapko apke apka hum hume humko hamara hamari hamare main mein mujhe mera meri mere yeh woh "
+    "hai hain hoon tha thi the hota hoti hote hoga hogi karna karni karne karte karta karti karo karun kare karein kar sakta sakti sakte sake milta milti milte milega milegi mile "
+    "kya kyun kaise kaisa kaisi kaun kaunsa kaunsi konsa konsi kon kis kiska kiski kitna kitni kitne kitney kahan kaha kab jab tab aur bhi nahi nahin toh agar lekin phir abhi "
+    "liye liy wala wali wale chahiye chaiye batao bataiye bata bataye bataiyega dijiye dena lena leni lagta lagti lagte lagega lagegi jata jati jate jaana please sir madam hello "
+    "kuch koi sab sabhi bahut acha accha achha theek what which when where who whose how does have has with your you our their this that these those there from for and are was were "
+    "can could will would should about into tell give get any some the much many more most please need want like offer offers provide available time year years month months delhi ncr "
+    "neha number baat want wants karwana karwani hote rakhna rakhni baare bare paas pass dekh dekhna liya diya gaya gayi raha rahi rahe rupees rupaye").split())
+RT_SAME_WORD = {"kharcha": "cost", "kharch": "cost", "keemat": "price", "kimat": "price", "daam": "price", "chhoot": "discount", "bima": "insurance", "kaagaz": "document",
+                "kagaz": "document", "byaj": "interest", "kisht": "emi", "warranty": "warranty", "waranty": "warranty", "dhulai": "wash", "dhulwana": "wash", "marammat": "repair",
+                "purani": "used", "bechna": "sell", "bechni": "sell", "parking": "parking", "suraksha": "safety", "pahiya": "wheel", "tyre": "tyre", "tire": "tyre"}
+
+
+def rt_relevant(q: str, passages: str) -> str:
+    """The passages when they are about what was asked, else "". The knowledge base scores every passage 0.80 or more (its threshold
+    is 0.55), so "helicopter booking" got the service booking page and "weather kaisa hai" a Camry article (2026-12-16)."""
+    if not passages:
+        return ""
+    low = with_roman(q).lower()
+    for alias, key in toyota.data().aliases:
+        if len(alias) > 2 and alias in low:
+            low = toyota._alias_re(alias).sub(" ", low)
+    words = {w for w in re.findall(r"[a-z]{3,}", low) if w not in RT_STOP}
+    if not words:
+        return ""
+    i = passages.find("\n[1] ")                  # the rules above the passages are not a passage
+    body = (passages[i:] if i >= 0 else passages).lower()
+    def there(w: str) -> bool:
+        w = RT_SAME_WORD.get(w, w)
+        return (w[:-3] if len(w) > 7 and w.endswith("ing") else w[:-1] if len(w) > 4 and w.endswith("s") else w) in body
+    return passages if sum(there(w) for w in words) / len(words) >= 0.6 else ""
 
 
 def rt_say(text: str) -> str:
@@ -1801,6 +1986,35 @@ def _snapshot_pages() -> dict[str, str]:
             print(f"[mirror] snapshot not readable: {ex}", file=sys.stderr, flush=True)
         _SNAPSHOT = out
     return _SNAPSHOT
+
+
+def _snapshot_fix_location_fallbacks(html: str) -> str:
+    """Replace unresolved location tokens in the captured SVG hero fallback using the image's own alt label."""
+    import base64  # noqa: PLC0415
+    import html as html_lib  # noqa: PLC0415
+    import binascii  # noqa: PLC0415
+
+    token = re.compile(r"\{\s*loc\.area\s*\}\s*,\s*\{\s*loc\.city\s*\}")
+
+    def fix_image(match: re.Match[str]) -> str:
+        tag = match.group(0)
+        src = re.search(r'\bsrc="data:image/svg\+xml;base64,([^"]+)"', tag, re.I)
+        if not src:
+            return tag
+        try:
+            svg = base64.b64decode(src.group(1), validate=True).decode("utf-8")
+        except (binascii.Error, UnicodeDecodeError):
+            return tag
+        if not token.search(svg):
+            return tag
+        alt = re.search(r'\balt="([^"]*)"', tag, re.I)
+        label = html_lib.unescape(alt.group(1)).rsplit(" - ", 1)[-1].strip() if alt else ""
+        label = re.sub(r"[\x00-\x1f{}]", "", label) or "Galaxy Toyota"
+        svg = token.sub(html_lib.escape(label, quote=False), svg)
+        encoded = base64.b64encode(svg.encode("utf-8")).decode("ascii")
+        return tag[:src.start(1)] + encoded + tag[src.end(1):]
+
+    return re.sub(r"<img\b[^>]*>", fix_image, html, flags=re.I)
 
 
 SITE_CRAWL = os.getenv("HUMAN_BOT_SITE_CRAWL", "").strip()
@@ -2314,17 +2528,16 @@ AVATAR_V2_DIR = FACE_DIR / "avatar_v2" / "pack"
 # Half-body card (face/halfbody, 2026-12-04): HUMAN_BOT_BODY=half makes ?body=half the card's default (?body=full opts out).
 # Off by default until the owner approves the plate.
 BODY_DEFAULT = (os.getenv("HUMAN_BOT_BODY") or "").strip().lower()
-# Main live face (owner 2026-12-05 "Anam ko hi main avatar banao"): HUMAN_BOT_LIVE_DEFAULT=anam makes ?live=anam the
-# card's default (?live=off opts out). The 2D card stays underneath and takes over whenever Anam cannot start (token
-# 503, plan minutes used up, the free plan's one-session limit, SDK/WebRTC failure).
-LIVE_DEFAULT = (os.getenv("HUMAN_BOT_LIVE_DEFAULT") or "").strip().lower()
+# Card look (owner 2026-12-12): HUMAN_BOT_UI=split = the light card with the video on top and the chat under it, plus the
+# page's "Ask Neha" board (web/split_ui.css, split_ui.js, widget.js). ?ui=classic shows the old full-video card.
+UI_DEFAULT = "split" if (os.getenv("HUMAN_BOT_UI") or "").strip().lower() == "split" else ""
 # The card's default face (2026-12-07 owner "website bubble pe run kro"): HUMAN_BOT_AVATAR_DEFAULT=th makes the TalkingHead
 # TEST avatar (?avatar=th) what the site bubble opens; a page's own ?avatar= still wins. Letters/digits only.
 AVATAR_DEFAULT = re.sub(r"[^a-z0-9]", "", (os.getenv("HUMAN_BOT_AVATAR_DEFAULT") or "").strip().lower())[:12]
 # Speech-to-speech by default (2026-12-08 owner "speech to speech open ai model, apply on 4001"): HUMAN_BOT_S2S=1 makes
 # ?s2s=1 the card's default (web/s2s.js: OpenAI Realtime over WebRTC, facts through /rt/tool); ?s2s=0 opts out and any
 # mint / connect failure falls back to the chained STT -> /chat -> TTS card silently.
-S2S_DEFAULT = (os.getenv("HUMAN_BOT_S2S") or "").strip() in ("1", "true", "on", "yes")
+S2S_DEFAULT = (os.getenv("HUMAN_BOT_S2S", "1") or "1").strip() in ("1", "true", "on", "yes")
 # Blink budget defaults for the card (embed.html blinkPolicy, 2026-12-05): "rate=16,idle=12,gap=2.5,emph=0.18,dbl=0.05"
 # (speaking / quiet blinks per minute, min gap s, slow-closure share, double-blink share); ?blinkrate= etc. override.
 BLINK_DEFAULT = re.sub(r"[^a-z0-9=.,]", "", (os.getenv("HUMAN_BOT_BLINK") or "").strip().lower())
@@ -3585,16 +3798,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         if kind == "text/html":
-            # 2026-11-25 demo safety: the preview must not report fake visits / "conversions" to the dealer's Google
-            # Ads, Analytics or Facebook pixel. Only the site's own origin (images, rewritten API) and this server
-            # are allowed; trackers are blocked by the browser. The live site is untouched.
+            # 2026-11-25 demo safety: trackers are blocked; only site assets/API, this server and the Google Maps
+            # embed are allowed. The live site is untouched.
             self.send_header("Content-Security-Policy",
                              f"default-src 'self' {origin} data: blob:; "
                              f"script-src 'self' 'unsafe-inline' 'unsafe-eval' {origin}; "
                              f"style-src 'self' 'unsafe-inline' {origin} https://fonts.googleapis.com; "
                              f"font-src 'self' {origin} https://fonts.gstatic.com data:; "
                              f"img-src 'self' {origin} data: blob:; media-src 'self' {origin} data: blob:; "
-                             f"connect-src 'self' {origin}; frame-src 'self'")
+                             f"connect-src 'self' {origin}; frame-src 'self' https://www.google.com")
         self.end_headers()
         self.wfile.write(body)
         return True
@@ -3646,6 +3858,7 @@ class Handler(BaseHTTPRequestHandler):
             return m.group(1) + origin + "/"
         html = re.sub(r'(\s(?:src|href|poster)=")/(?!/)', _abs, html)
         html = re.sub(r'(?<=href=")' + re.escape(origin) + r'(/(?!assets/)[^"#?.]*)(?=")', r"\1", html)  # page links stay here
+        html = _snapshot_fix_location_fallbacks(html)
         body = self._inject_widget(html).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -3655,7 +3868,8 @@ class Handler(BaseHTTPRequestHandler):
                          f"default-src 'self' {origin} data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
                          f"style-src 'self' 'unsafe-inline' {origin} https://fonts.googleapis.com; "
                          f"font-src 'self' {origin} https://fonts.gstatic.com data:; img-src 'self' {origin} data: blob:; "
-                         f"media-src 'self' {origin} data: blob:; connect-src 'self'; frame-src 'self'")
+                         f"media-src 'self' {origin} data: blob:; connect-src 'self'; "
+                         f"frame-src 'self' https://www.google.com")
         self.end_headers()
         self.wfile.write(body)
         return True
@@ -3881,7 +4095,7 @@ class Handler(BaseHTTPRequestHandler):
             f = WEB / "widget.js"
         elif path in ("/embed", "/embed.html"):
             f = WEB / "embed.html"
-        elif path in ("/rt", "/rt.html"):             # speech-to-speech card (llm/rt_voice.py + Anam face, 2026-12-08)
+        elif path in ("/rt", "/rt.html"):             # standalone speech-to-speech card (llm/rt_voice.py, 2026-12-08)
             f = WEB / "rt.html"
         elif path in ("/demo", "/demo.html"):
             f = WEB / "demo.html"
@@ -4075,8 +4289,8 @@ class Handler(BaseHTTPRequestHandler):
                 body = body.replace(b"/*AV2_DEFAULT*/false", b"true")
             if BODY_DEFAULT == "half" and f.name == "embed.html":   # HUMAN_BOT_BODY=half: the half-body framing by default
                 body = body.replace(b'/*BODY_DEFAULT*/""', b'"half"')
-            if LIVE_DEFAULT == "anam" and f.name == "embed.html":   # HUMAN_BOT_LIVE_DEFAULT=anam: Anam is the main face
-                body = body.replace(b'/*LIVE_DEFAULT*/""', b'"anam"')
+            if UI_DEFAULT and f.name in ("embed.html", "widget.js"):
+                body = body.replace(b'/*UI_DEFAULT*/""', ('"' + UI_DEFAULT + '"').encode("ascii"))
             if S2S_DEFAULT and f.name == "embed.html":   # HUMAN_BOT_S2S=1: speech-to-speech (web/s2s.js) by default
                 body = body.replace(b'/*S2S_DEFAULT*/""', b'"1"')
             if AVATAR_DEFAULT and f.name in ("embed.html", "widget.js"):   # HUMAN_BOT_AVATAR_DEFAULT=th: the bubble opens that face
@@ -4152,22 +4366,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def _avatar(self, path: str, body: dict) -> None:
         """Browser ↔ avatar-vendor relay for the live talking-head stream (keys stay here)."""
-        if body.get("provider") == "anam":
-            # Anam TEST (card ?avatar=anam): token for an audio-passthrough session on the server's own avatar id;
-            # off unless this server runs with HUMAN_BOT_ANAM_TEST=1 / HUMAN_BOT_AVATAR_PROVIDER=anam (503 → 2D face).
-            if path == "/avatar/start":
-                try:
-                    return self._json(200, anam_avatar.start_stream())
-                except anam_avatar.AvatarUnavailable as ex:
-                    return self._json(503, {"error": str(ex)[:300], "fallback": "puppet"})
-            if path == "/avatar/stop":
-                return self._json(200, {"ok": True, "note": "handled in the browser SDK for anam"})
-            if path == "/avatar/log":
-                # the card's Anam start timeline (phase -> ms since page load), so a visitor's slow / failed start can be
-                # read from this log. Phase names and numbers only; nothing personal is accepted.
-                sys.stderr.write(f"[anam] {anam_avatar.start_log_line(body)}\n")
-                return self._json(200, {"ok": True})
-            return self._json(404, {"error": "not found"})
         if simli_avatar.enabled():
             # Simli: server mints a session token; the browser SDK does WebRTC and we stream PCM audio.
             # The face is the server's: a client-chosen face_id would bill minutes on any face.
@@ -4448,6 +4646,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(404, {"error": "unknown session"})
             with SESSIONS_LOCK:
                 SESSIONS.pop(s.id, None)
+            try:
+                popup.settle(s)                          # a confirmed request form still on the screen: filed, once
+            except Exception as ex:  # noqa: BLE001
+                print(f"[popup] lead not filed at the end: {type(ex).__name__}", flush=True)
             if any(t.get("role") == "user" for t in s.transcript):
                 try:
                     s.analysis = analyze(s.transcript)
@@ -4471,6 +4673,10 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/lead":
             return self._lead(body)
+        if path == "/popup":                         # web/popup.js: does this customer turn ask for a request form?
+            return self._popup(body)
+        if path == "/lead/popup":
+            return self._lead_popup(body)
         if path == "/lead/site":
             return self._lead_site(body)
 
@@ -4659,7 +4865,9 @@ class Handler(BaseHTTPRequestHandler):
                 names = [m["name"] for m in toyota.data().models]
             except Exception:  # noqa: BLE001
                 names = []
-            system = rt_voice.s2s_instructions(persona, names, greeting)
+            system = rt_voice.s2s_instructions(persona, names, greeting) + popup.draft(s)   # a reconnected call goes on with the booking
+            if any(t.get("role") == "user" for t in s.transcript):
+                system += "\n\n" + talklang.RULE.get(s.language, "")   # ... and in the same language
         else:
             system = build_system_prompt(persona, lang).replace("{SESSION_CONTEXT}", "") + rt_voice.VOICE_RULES
         try:
@@ -4702,44 +4910,119 @@ class Handler(BaseHTTPRequestHandler):
             q = str(args.get("question") or "").strip()[:300]
             if not q:
                 return self._json(200, {"answer": "", "source": "none", "note": "No question given."})
-            t0 = time.perf_counter()
-            text, src = "", "none"
+            try:                                  # "which car do I need": from the customer's own turns, whatever the model wrote (2026-12-16)
+                own, late = str(body.get("heard") or "").strip()[:300], body.get("recheck") is True
+                nr = None
+                if s is not None and not rt_safety(q, False, getattr(s, "persona", None)) and not (own and rt_safety(own, False, getattr(s, "persona", None))):
+                    said = list(s.transcript)
+                    mine = own or (str(said[-1].get("text") or "") if said and said[-1].get("role") == "user" else "")
+                    nr = toyota.need_said(s, q, own, rt_english(q, said, own))
+                if nr:
+                    if late and (getattr(s, "rt_last", None) or ("", ""))[1] == nr.line:
+                        return self._json(200, {"answer": "", "source": "none", "corrected": ""})
+                    s.rt_last, s.rt_emi = (nr.kind, nr.line), ""
+                    print(f"[rt] toyota_answer {nr.kind}", flush=True)
+                    return self._json(200, {"answer": nr.line, "source": "dealer_data", "exact": True, "say": nr.line, **({"corrected": "the new car they need, no model chosen yet"} if late else {}),
+                                            "note": "Say exactly this, its question included, and nothing else. No other car, no other question, no page."})
+            except Exception as ex:  # noqa: BLE001
+                print(f"[rt] need flow failed: {ex}", flush=True)
             try:
-                en = detect_turn_language(q) == "english"
+                heard = str(body.get("heard") or "").strip()[:300]
+                q0, corrected = q, ""
+                if toyota.own_words(heard):           # "new car lena h" reached the tool as "Hycross new car": the customer's own words
+                    q = heard
+                    corrected = ("a new car in general, no model named" if toyota.wants_new_car(heard) else "no particular car") if toyota.find_models(q0) and not toyota.CIBIL_RE.search(q0) else ""
+                else:
+                    q = rt_heard_car(q, heard)
+                    corrected = toyota.short_name(toyota.find_models(q)[0]) if q != q0 else ""
+                if heard and q != heard and toyota.wants_lineup(heard) and not toyota.wants_lineup(q):
+                    q = heard                         # "which cars do you have" reached the tool in other words: the customer's own count
+            except Exception as ex:  # noqa: BLE001
+                corrected = ""
+                print(f"[rt] caption check failed: {ex}", flush=True)
+            # no car in the question, and the caption's car is the one the talk is on: the first answer was right already
+            if corrected and body.get("recheck") is True and s is not None and not toyota.find_models(q0) \
+                    and (getattr(s, "rt_car", None) or [None])[0] == toyota.find_models(q)[0]:
+                corrected = ""
+            if body.get("recheck") is True and not corrected:   # a late caption that agrees: nothing to look up
+                return self._json(200, {"answer": "", "source": "none", "corrected": ""})
+            t0 = time.perf_counter()
+            text, src, kind = "", "none", ""
+            models = []
+            try:
+                said = list(s.transcript) if s is not None else []
+                en = rt_english(q, said, heard)
+                plan = not toyota.find_models(q) and RT_PRICE_ASK_RE.search(q) and (RT_PLAN_TALK_RE.search(q) or any(
+                    RT_PLAN_TALK_RE.search(str(t.get("text") or "")) for t in [t for t in said if t.get("role") == "user"][-2:]))
+                q = rt_topic(q, said)
                 models = toyota.find_models(q)
                 # "aur uski EMI?": the car the CUSTOMER talked about earlier in this call. 2026-12-10 owner: "doosra model
                 # poochte hain to Glanza ka hi batati hai": her own lines counted too (once she said Glanza, every
                 # question without a car became Glanza), and "dusra model" / a fuel or line-up question took it as well.
-                follow = not models and s is not None and not RT_OTHER_CAR_RE.search(q) and not toyota.FUEL_RE.search(q) \
-                    and not toyota.LINEUP_RE.search(q)
+                safe = rt_safety(q0, en, getattr(s, "persona", None))
+                r = None
+                if s is not None and not safe and not plan:
+                    r, q = rt_steps(s, q, en, (getattr(s, "rt_car", None) or toyota.car_in_talk(said) or [""])[0])
+                # her own question, a loan answer, or the answer to "which part of the service?": about no car
+                asked = not models and (r is not None or (getattr(s, "rt_last", None) or ("",))[0] in ("service_ask", "service_problem_ask", "insurance_ask")
+                                        and not RT_CAR_FACT_RE.search(q))
+                follow = not asked and not toyota.wants_lineup(q, []) and not models and s is not None and (RT_SAME_CAR_FUEL_RE.fullmatch(q.strip()) is not None or (
+                    not RT_OTHER_CAR_RE.search(q) and not toyota.FUEL_RE.search(q) and not toyota.LINEUP_RE.search(q) and not toyota.CTX_OTHER_CAR_RE.search(q)))
                 if models and s is not None:
                     s.rt_car = models[:1]             # the car the latest question was about ("Fortuner..." then "uski EMI")
                 elif follow and getattr(s, "rt_car", None):
                     models = list(s.rt_car)
                 if not models and follow:
-                    for t in reversed(s.transcript[-8:]):
-                        if t.get("role") != "user":
-                            continue
-                        models = toyota.find_models(t.get("text") or "")
-                        if models:
-                            break
-                r = toyota.info_answer(q, en, models)
-                if r and r.line:
-                    text, src = r.line, "dealer_data"
-                elif models:                          # no fixed answer: the verified facts of that car to answer from
-                    text, src = toyota.prompt_facts(s, q), "dealer_data_facts"
+                    models = toyota.car_in_talk(s.transcript)    # not past "nayi car leni hai", which starts afresh
+                if r is None:
+                    r = toyota.info_answer(q, en, models) if not plan and not safe else None
+                if safe:
+                    text, src = safe, "safety"
+                elif plan:                              # "Smiles package ... price kya hai iska?" got the car price list
+                    text, src = ("The Smiles plan price is not on the website; the service team tells you the exact price for your car. Shall I arrange a call back?" if en else
+                                 "Smiles plan ki price website par listed nahi hai; service team aapki gaadi ke hisaab se exact price batayegi. Callback karwa doon?"), "dealer_data"
+                elif r and r.line:
+                    text, src, kind = r.line, "dealer_data", r.kind or ""
+                elif models and follow and RT_OWNER_TOPIC_RE.search(q):
+                    models = []                       # service / insurance / accident after a car talk: the website, never that car's specs
+                elif models:                          # no fixed answer: the verified facts of that car, and of no other, to answer from
+                    text, src = "\n".join(toyota.model_fact_line(k) for k in models[:2]), "dealer_data_facts"
             except Exception as ex:  # noqa: BLE001
                 print(f"[rt] toyota_answer failed: {ex}", flush=True)
             if not text:
-                text = self._rt_kb(q)
+                text = rt_relevant(q, self._rt_kb(q, **{k: v for k, v in (("car", (models or [""])[0]), ("department", rt_department(q))) if v}))
                 src = "website" if text else "none"
+                if not text and toyota.is_question(toyota.norm(q)):     # said plainly, so the model does not go on to the nearest passage
+                    text = ("I'll need to confirm that. Shall I have our team call you back?" if rt_english(q, s.transcript if s is not None else [], heard) else
+                            "Yeh mujhe confirm karna padega. Team se callback karwa doon?")
+                    kind = "confirm_ask"
+            if s is not None:
+                s.rt_last = (kind, text if src == "dealer_data" else "")
+                if kind in ("emi", "emi_ask") and not getattr(s, "rt_emi", ""):
+                    s.rt_emi = q                  # the variant she was asked about, for "2 lakh, 5 saal"
+            asks = bool(RT_ASK_KIND_RE.search(kind))
             print(f"[rt] toyota_answer {src} {round((time.perf_counter() - t0) * 1000)} ms", flush=True)
-            return self._json(200, {"answer": text or "", "source": src, "say": rt_say(text) if src == "dealer_data" else "",
-                                    "note": "Say this, shortened, numbers exactly as written." if text else
+            facts = ""                                # the car's verified data once per car: her next answers about it need no look-up (~1 s less)
+            try:
+                if s is not None and len(models) == 1 and getattr(s, "rt_facts", None) != models[0]:
+                    facts = next((x for x in toyota.prompt_facts(s, toyota.short_name(models[0])).splitlines()
+                                  if x.startswith("- " + toyota.data().by_key[models[0]]["name"] + ":")), "")[:900]
+                    s.rt_facts = models[0]
+            except Exception as ex:  # noqa: BLE001
+                print(f"[rt] car facts skipped: {ex}", flush=True)
+            # exact: this line answers these words; no filmed clip picked by the question alone (split_hg.js ASK) may stand in for it
+            return self._json(200, {"answer": text or "", "source": src, **({"exact": True} if kind == "lineup" else {}), **({"car_facts": facts} if facts else {}), **({"corrected": corrected} if corrected else {}), "say": (text if asks else rt_say(text)) if src == "dealer_data" or asks else "",
+                                    "note": "Safety first: say all of this, calmly, nothing left out." if src == "safety" else
+                                            "Say exactly this, its question included, and nothing else. No other car, no other question." if asks else
+                                            "Verified facts of this car only. Answer only what was asked, about this car and no other. If it is not in these facts, say \"Yeh mujhe confirm karna padega\" and offer a call back; never guess."
+                                            if src == "dealer_data_facts" else
+                                            "Background from our website, not an answer. Use it only if it really answers what was asked: then one short sentence, numbers exactly as written. "
+                                            "Otherwise say \"Yeh mujhe confirm karna padega\" and offer a call back; never the nearest other thing."
+                                            if src == "website" else "The whole line-up: say every model name, none left out, then ask their budget." if kind == "lineup" else "Say this, shortened, numbers exactly as written." if text else
                                             "Not in the dealership data: say the team will confirm and offer a call back."})
         if name == "initiate_phone_call":            # owner 2026-12-10: the dialer opens on that location's registered number
             loc = str(args.get("location") or "").strip()[:120]
-            en = detect_turn_language(loc) == "english" if loc else False
+            en = rt_english(loc, s.transcript if s is not None else [], "")
             r = None
             try:
                 r = toyota.dial_answer(with_roman(loc) + " call karo", en) if loc else None
@@ -4756,15 +5039,20 @@ class Handler(BaseHTTPRequestHandler):
                                     "note": "The dialer is opening on the customer's phone. Say exactly `say`, nothing more."})
         if name == "kb_search":
             q = str(args.get("query") or args.get("question") or "").strip()[:300]
+            if q and toyota.wants_lineup(q):          # the model skipped toyota_answer: the same list, never "the team will confirm"
+                return self._json(200, {"passages": toyota.lineup_answer(rt_english(q, s.transcript if s is not None else [], "")).line,
+                                        "source": "dealer_data", "note": "The whole line-up: say every model name, none left out, then ask their budget."})
             text = self._rt_kb(q) if q else ""
             return self._json(200, {"passages": text, "source": "website" if text else "none",
                                     "note": "" if text else "Nothing found: say the team will confirm and offer a call back."})
         if name == "book_request":
             kind = str(args.get("kind") or "callback")
             phone = re.sub(r"\D", "", str(args.get("phone") or ""))[-10:]
-            if kind not in ("test_drive", "service", "insurance", "callback"):
+            if kind not in ("new_car", "test_drive", "service", "insurance", "callback"):
                 kind = "callback"
             if not re.fullmatch(r"[6-9]\d{9}", phone):
+                phone = ""
+            if not phone and (not s or kind == "callback"):      # (a booking: popup.request knows the number the customer said)
                 return self._json(200, {"ok": False, "error": "Need a valid 10 digit mobile number; ask the customer again."})
             models = toyota.find_models(str(args.get("model") or ""))
             st = {"flow": kind, "model": models[0] if models else None, "phone": phone,
@@ -4772,10 +5060,24 @@ class Handler(BaseHTTPRequestHandler):
                   "service": (str(args.get("service") or "").strip()[:60],) if args.get("service") else None,
                   "itype": str(args.get("insurance_type") or "").strip()[:30], "when": str(args.get("when") or "").strip()[:60],
                   "showroom": str(args.get("showroom") or "").strip()[:60],
-                  "reg": str(args.get("registration") or "").strip()[:20],
+                  "reg": str(args.get("registration") or "").strip()[:20], "budget": str(args.get("budget") or "").strip()[:40],
                   "lead_extra": {"via": "realtime", "model_said": str(args.get("model") or "")[:40]}}
+            if re.search(r"\b(?:please|specify|preferred|unknown|not (?:given|specified|provided|mentioned)|n/?a|none|tbd)\b", st["when"], re.I):
+                st["when"] = ""                   # the model wrote "Please specify preferred day and time" there (2026-12-16)
+            rec = None
+            out = None
+            if s:                                     # the gate (llm/popup.py): refused until the read-back is confirmed, then the form opens
+                try:
+                    out, rec = popup.request(s, st)
+                except Exception as ex:  # noqa: BLE001
+                    print(f"[popup] form not opened: {type(ex).__name__}: {ex}", flush=True)
+                    if kind != "callback":            # never filed unconfirmed
+                        out = {"ok": False, "form_opened": False, "reason": "error",
+                               "error": "The form could not be opened. Offer a call back; if they want it, call book_request with kind callback."}
+            if out:
+                return self._json(200, out)
             try:
-                rec = toyota._file(s if s else type("S", (), {"id": str(sid or "")})(), st)
+                rec = rec or toyota._file(s if s else type("S", (), {"id": str(sid or "")})(), st)
             except Exception as ex:  # noqa: BLE001
                 print(f"[rt] lead not filed: {ex}", flush=True)
                 return self._json(200, {"ok": False, "error": "Could not save; tell the customer the team will call back."})
@@ -4783,14 +5085,19 @@ class Handler(BaseHTTPRequestHandler):
                                     "say": "Ho gaya ji, aapki request note ho gayi. Galaxy Toyota team aapko jaldi call karegi."})
         return self._json(400, {"error": "unknown tool"})
 
-    def _rt_kb(self, q: str) -> str:
+    def _rt_kb(self, q: str, car: str = "", department: str = "") -> str:
         """Website knowledge passages for a realtime tool call ("" when nothing relevant / the KB is down). Capped at
-        RT_KB_TIMEOUT_S (S2S hand-over 2026-12-09: a 2.5 s KB timeout held /rt/tool for seconds)."""
+        RT_KB_TIMEOUT_S (S2S hand-over 2026-12-09: a 2.5 s KB timeout held /rt/tool for seconds). `car`: the model key being
+        talked about, added to a question that names none (as kb_query does); `department`: see RT_DEPARTMENTS."""
+        if car and not toyota.find_models(q):
+            q = f"{toyota.short_name(car)}: {q}"
+        # passed on once llm/knowledge.retrieve takes it
+        kw = {"department": department} if department and "department" in inspect.signature(retrieve).parameters else {}
         persona = getattr(self.server, "persona", PERSONA)
         kcfg = persona.get("knowledge") or {}
         try:
             if kcfg.get("website_id"):
-                fut = _RT_KB_POOL.submit(retrieve, kcfg["website_id"], q, 3, kcfg.get("min_score"))
+                fut = _RT_KB_POOL.submit(retrieve, kcfg["website_id"], q, 3, kcfg.get("min_score"), **kw)
                 hits = fut.result(timeout=RT_KB_TIMEOUT_S)
             else:
                 hits = []
@@ -4816,13 +5123,15 @@ class Handler(BaseHTTPRequestHandler):
         turn = {"role": role, "text": text, "t": time.time(), "via": "s2s"}
         if role == "assistant" and body.get("interrupted") is True:
             turn["interrupted"] = True
+        if role == "user" and body.get("cut") is True:      # spoken over her before she had finished (llm/popup.py: no yes to a read-back)
+            turn["cut"] = True
         if role == "user":
-            lang = detect_turn_language(text)
-            if lang:
-                s.language = lang
+            s.language = talklang.language([str(t.get("text") or "") for t in s.transcript if t.get("role") == "user"] + [text])   # kept for the whole talk
         s.last_seen = time.time()
         s.transcript.append(turn)
         out = {"ok": True, "turns": len(s.transcript)}
+        if role == "user":
+            out["language"], out["language_rule"] = s.language, talklang.RULE.get(s.language, "")
         if role == "user" and NAV_ON:            # 2026-12-08 owner: the website page opens in S2S too ("web crawler")
             try:
                 nav = self._rt_nav(s, text)
@@ -4833,7 +5142,7 @@ class Handler(BaseHTTPRequestHandler):
                 out["navigate"] = nav
         if role == "user":                       # "Shalimar se connect karao": that location's WhatsApp / Call / Map buttons
             try:
-                en_t = detect_turn_language(text) == "english"
+                en_t = s.language == "english"
                 ca = toyota.connect_answer(text, en_t) or toyota.connect_answer(with_roman(text), en_t)
                 if not ca:                       # "call lagao" -> (which one?) -> "Moti Nagar": dial it (2026-12-10)
                     prev = next((t.get("text") or "" for t in reversed(s.transcript[:-1]) if t.get("role") == "user"), "")
@@ -4853,24 +5162,34 @@ class Handler(BaseHTTPRequestHandler):
     def _rt_nav(self, s, text: str) -> dict | None:  # noqa: C901
         """S2S card: the website page the customer's words are about, as the chained card's `navigate` event opens it.
         A car -> /vehicle/<car>, a named service -> its /service/<type> page, service / insurance / finance / test
-        drive / offers / showroom -> that page, "new car leni hai" -> /toyota-cars. None when nothing fits or the
-        customer is already on that page."""
+        drive / offers / showroom or car-list question -> the matching page. None when nothing fits or the customer is
+        already on that page."""
         persona = getattr(self.server, "persona", PERSONA)
         site = ((persona.get("knowledge") or {}).get("website") or "").rstrip("/")
         rom = with_roman(text)
         page = None
         models = toyota.find_models(rom)
+        need, step = toyota.need_replay(getattr(s, "transcript", None) or [])
+        if need is not None and step and not toyota.wants_new_car(text):
+            return None                            # "family ke liye", "petrol": an answer to her question, no page (one car's page opened)
+        # "uska mileage kitna hai?" after Hycross: that car's page (2026-12-15: the crawl offered a Camry mileage article)
+        if not models and getattr(s, "rt_car", None) and RT_CAR_FACT_RE.search(rom) and not toyota.find_area(rom) \
+                and not (RT_OWNER_TOPIC_RE.search(rom) or RT_OTHER_CAR_RE.search(rom) or toyota.FUEL_RE.search(rom)
+                         or toyota.LINEUP_RE.search(toyota.norm(rom)) or toyota.wants_new_car(text)):
+            models = list(s.rt_car)
         if not models and toyota.find_area(rom) and (toyota.LOC_RE.search(toyota.norm(rom)) or toyota.wants_connect(rom)
                                                        or toyota.TIME_RE.search(toyota.norm(rom))):
-            la = toyota.location_answer(rom, detect_turn_language(text) == "english")   # D10: that place's own page
+            la = toyota.location_answer(rom, getattr(s, "language", "") == "english")   # D10: that place's own page
             if la and la.path and la.path.startswith("/locations/"):
                 page = (la.path, la.title)
         if page:
             pass
+        elif toyota.wants_lineup(rom, models) or toyota.wants_new_car(text):
+            page = ("/toyota-cars", "Toyota Cars")
         elif _RT_COMPARE_RE.search(rom) or len(models) > 1:   # "Fortuner vs Innova": the site's compare page
             page = ("/compare-cars", "Compare Cars")
         elif len(models) == 1:                     # one car named: its own page
-            r = toyota.info_answer(rom, detect_turn_language(text) == "english", models)
+            r = toyota.info_answer(rom, getattr(s, "language", "") == "english", models)
             if r and r.path:
                 page = (r.path, r.title)
         if not page:
@@ -4886,11 +5205,26 @@ class Handler(BaseHTTPRequestHandler):
         if not page and _RT_NEWCAR_RE.search(rom):
             page = ("/toyota-cars", "Toyota Cars")
         if not page:
-            fp = find_page(rom, persona)
+            kcfg = persona.get("knowledge") or {}
+            hits = []
+            if kcfg.get("website_id") and page_terms(rom):
+                try:
+                    hits = _RT_KB_POOL.submit(
+                        retrieve, kcfg["website_id"], rom, kcfg.get("top_k", 5), kcfg.get("min_score")
+                    ).result(timeout=RT_KB_TIMEOUT_S)
+                except Exception as ex:  # noqa: BLE001
+                    print(f"[rt] page crawl skipped: {type(ex).__name__}", flush=True)
+            fp = find_page(rom, persona, hits)
             if fp:
                 page = (fp["path"], fp["title"])
+            elif hits:
+                crawled = from_kb(hits, site, rom)
+                if crawled:
+                    page = (crawled["path"], crawled["title"])
         if not page or not page[0].startswith("/"):
             return None
+        if need is not None and toyota.find_models(re.sub(r"[-_/]+", " ", page[0]) + " . " + str(page[1] or "")):
+            return None                            # no car is chosen yet: no page of one
         here = str(((s.context or {}).get("page") or {}).get("url") or "").rstrip("/")
         if here == (site + page[0]).rstrip("/"):
             return None
@@ -4902,6 +5236,45 @@ class Handler(BaseHTTPRequestHandler):
         s.nav_opened.add(page[0])
         print(f"[rt] navigate {page[0]}", flush=True)
         return {"path": page[0], "title": page[1], "url": site + page[0]}
+
+    def _popup(self, body: dict) -> None:
+        """One customer turn -> the form to open beside the card, or values for the one on screen (llm/popup.py)."""
+        sid = body.get("session_id")
+        s = get_session(sid) if isinstance(sid, str) else None
+        text = body.get("text") if isinstance(body.get("text"), str) else ""
+        if not s or not getattr(self.server, "persona", PERSONA).get("toyota") or not (text.strip() or body.get("opened") or body.get("closed") or body.get("wait")):
+            return self._json(200, {})
+        try:
+            return self._json(200, popup.turn(s, text.strip()[:400], str(body.get("opened") or ""),
+                                              body.get("have") if isinstance(body.get("have"), dict) else None, str(body.get("closed") or ""), body.get("rt") is True,
+                                              body.get("early") is True, str(body.get("wait") or ""), body.get("cut") is True))
+        except Exception as ex:  # noqa: BLE001  (no form is better than a broken turn)
+            print(f"[popup] {type(ex).__name__}: {ex}", flush=True)
+            return self._json(200, {})
+
+    def _lead_popup(self, body: dict) -> None:
+        """The form beside the card was submitted: check, file it like a spoken booking, return Neha's line."""
+        sid = body.get("session_id")
+        s = get_session(sid) if isinstance(sid, str) else None
+        if not s:
+            return self._json(404, {"error": "unknown session"})
+        v, errors = popup.check(body)
+        if errors:
+            return self._json(400, {"error": "invalid", "fields": errors})
+        s.last_seen = time.time()
+        try:
+            popup.file(s, v)
+        except Exception as ex:  # noqa: BLE001
+            print(f"[popup] lead not filed: {type(ex).__name__}", flush=True)
+            return self._json(500, {"error": "not saved"})
+        en = s.language == "english"
+        say = popup.thanks(v, en)
+        _TTS_CTX.provider = s.tts_provider
+        remember_tts_text(say)                       # /tts speaks only server-produced text
+        prefetch_tts([say], voice=EDGE_VOICE_EN if en else None, emotion="warm")
+        s.transcript.append({"role": "user", "text": f"[form] {v['kind']}: " + ", ".join(str(x) for k, x in v.items() if x and k != "kind"), "t": time.time()})
+        s.transcript.append({"role": "assistant", "text": say, "t": time.time()})
+        return self._json(200, {"ok": True, "say": say, "voice": EDGE_VOICE_EN if en else None})
 
     def _lead(self, body: dict) -> None:
         """The card's request form was submitted: validate, file it like a spoken request, return Neha's line."""

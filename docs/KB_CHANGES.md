@@ -52,3 +52,11 @@ These changes went live on 4160 on 2026-12-04 at about 17:23 IST. The evidence i
 1. Stop the KB: `run_toyota.ps1 -Stop` stops both, or stop only port 4160.
 2. Copy `kb\data_backup_20261204\kb.sqlite` over `kb\data\kb.sqlite`. The raw old files, including the WAL, are in `kb\data_backup_20261204\raw`.
 3. Restore the old env line and start the KB again.
+
+## 2026-12-16 relevance gate, tags, prices
+
+- `src/search/tags.js`: every chunk gets its car(s) and department (table `chunk_tags`, filled on write, older databases on open).
+- `src/search/gate.js`: a passage is returned only when the question is dealership business, the passage shares its topic or car, and the raw cosine is >= `KB_GATE_MIN_COS` (0.77). Otherwise `results: []` with `gate.reason`. `KB_GATE=0` (or `gate=0` on one request) = the old ranking.
+- Search API: optional `department=sales|service|insurance|parts|finance|used|general` (comma list).
+- Crawled car, price-list and showroom pages are indexed without prices; `pricing.json` is the only new-car price source. Line-up lists per fuel and seats come from `models.json`.
+- Rebuild: `KB_DATA_DIR=<new dir> node scripts/ingest_toyota.js --no-gemini --reuse <old kb.sqlite>`. Evaluate: `node eval/gate_eval.mjs [--second]`, `node eval/gate_empty.mjs`.

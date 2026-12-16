@@ -1,4 +1,4 @@
-"""Galaxy Toyota speech-to-speech card (llm/rt_voice.py, /rt, /rt/session, /rt/tool, Anam passthrough)."""
+"""Galaxy Toyota speech-to-speech card (llm/rt_voice.py, /rt, /rt/session, /rt/tool)."""
 import json
 import sys
 import unittest
@@ -17,7 +17,7 @@ class ToyotaRealtimeConfig(unittest.TestCase):
         self.assertEqual(cfg["audio"]["output"]["voice"], "marin")
         self.assertEqual([t["name"] for t in cfg["tools"]], ["toyota_info", "book_request"])
         book = cfg["tools"][1]["parameters"]
-        self.assertEqual(book["properties"]["kind"]["enum"], ["test_drive", "service", "insurance", "callback"])
+        self.assertEqual(book["properties"]["kind"]["enum"], ["new_car", "test_drive", "service", "insurance", "callback"])
         self.assertEqual(book["required"], ["kind", "name", "phone"])
         json.dumps(cfg)
 
@@ -28,15 +28,15 @@ class ToyotaRealtimeConfig(unittest.TestCase):
 
     def test_routes_and_page(self):
         app = (ROOT / "server" / "app.py").read_text(encoding="utf-8")
+        self.assertNotIn("anam", app.lower())
         for s in ('elif path in ("/rt", "/rt.html"):', 'if path == "/rt/session":', 'if path == "/rt/tool":',
-                  "toyota.info_answer(q, False, toyota.find_models(q))", "rec = toyota._file("):
+                  "toyota.info_answer(q, False, toyota.find_models(q))", "rec = rec or toyota._file("):
             self.assertIn(s, app)
         page = (ROOT / "web" / "rt.html").read_text(encoding="utf-8")
         self.assertIn('pc.createDataChannel("oai-events")', page)
-        self.assertIn('post("/avatar/start", { provider: "anam" })', page)
-        self.assertIn("new AudioContext({ sampleRate: 24000 })", page)       # Anam's PCM16 24 kHz input
-        self.assertIn("RT.anam.interrupt()", page)                           # barge-in stops the face too
-        self.assertIn("voice.muted = !!RT.anam", page)                       # one voice: Anam plays it
+        self.assertIn('voice.srcObject = e.streams[0]', page)
+        self.assertIn("voice.muted = false", page)
+        self.assertNotIn("anam", page.lower())
         self.assertNotIn("api_key", page.lower())
 
 

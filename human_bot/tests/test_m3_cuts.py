@@ -90,7 +90,7 @@ console.log(JSON.stringify({
         self.assertIn("@keyframes m3BodyIdle {", EMBED)
         self.assertIn("translateY(-0.22%)", EMBED)
         self.assertIn("@keyframes m3BodyTalk {", EMBED)
-        self.assertIn("translateY(-0.55%) rotate(0.4deg)", EMBED)
+        self.assertIn("translate(-0.55%,-0.12%) rotate(-0.45deg)", EMBED)
         reduced = EMBED[EMBED.index("@media (prefers-reduced-motion: reduce)"):]
         self.assertIn(".stage .bodyplate", reduced.split("}", 1)[0])
 

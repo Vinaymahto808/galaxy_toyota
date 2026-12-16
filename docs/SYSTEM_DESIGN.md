@@ -170,7 +170,7 @@ What was found and done:
   ~1000 ms; the earliest gap-free start ~810 vs ~1100 ms; the "first byte" alone overstates it: the first 0.25 s of
   audio is not earlier). Built end to end (`HUMAN_BOT_OPENAI_TTS_LIVE_FMT=wav`: live clips stream as WAV, the server
   fixes the header sizes and turns the finished clip back into MP3 for the cache with ffmpeg; the card's timeline
-  decode `wavFix` and the Anam PCM path `wavHead` read it; lips move on 39/39 WAV clips). But Chrome's `<audio>`
+  decoder reads it; lips move on 39/39 WAV clips). But Chrome's `<audio>`
   waits ~0.58 s after the first WAV chunk before playing (MP3 ~15 ms), which eats the gain, so the default stays MP3.
   To cash the ~300 ms, the card would need its own WebAudio PCM player for fresh clips (lips, head nod and the talk
   video all read the `<audio>` element today) with a ~150 ms jitter buffer: OpenAI's PCM arrives in bursts
@@ -187,7 +187,7 @@ What was found and done:
 **One voice per call** (owner: "voice kabhi kabhi change ho raha hai"). Checked, with evidence: every clip of a
 15-turn call (55 clips, `bench/latency/voice_call.py`) is `openai:marin;gpt-4o-mini-tts;<one instructions hash>;1`;
 no Edge / tts-1 in the logs; the tts-1-hd model switch can never fire for marin (not a tts-1 voice); no speed or pitch
-parameter is sent; the card sets no rate / pitch on her speaker element, every `<video>` but the Anam stream is
+parameter is sent; the card sets no rate / pitch on her speaker element, and video playback has no audio-rate control.
 muted, the browser voice cannot speak while a server voice is locked. What remains is **gpt-4o-mini-tts itself**: it
 renders every clip independently, and some come out audibly higher or lower (speaker check with ECAPA embeddings +
 median F0 in a scratch venv, `bench/latency/voice_similarity.py`, `voice_drift.py`: long sentences agree, cos 0.6-0.87

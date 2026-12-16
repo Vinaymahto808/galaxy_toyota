@@ -42,7 +42,7 @@ def current_timeout() -> float:
 
 
 def retrieve(website_id: str, query: str, k: int = 5, min_score: float | None = None,
-             page_type: str | None = None) -> list[dict]:
+             page_type: str | None = None, department: str | None = None) -> list[dict]:
     """Return [{score,url,title,page_type,heading,text}] or [] on any failure."""
     if not website_id or not query.strip():
         return []
@@ -51,6 +51,8 @@ def retrieve(website_id: str, query: str, k: int = 5, min_score: float | None = 
         params["min_score"] = str(min_score)
     if page_type:
         params["page_type"] = page_type
+    if department:
+        params["department"] = department
     url = f"{KB_URL}/api/knowledge/search?{urllib.parse.urlencode(params)}"
     t0 = time.perf_counter()
     try:

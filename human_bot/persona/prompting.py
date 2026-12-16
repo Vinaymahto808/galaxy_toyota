@@ -289,6 +289,13 @@ Plain spoken sentences only. Nothing else. No notes, no stage directions, no JSO
 """.strip()
 
 
+# 2026-12-15 owner: react like an attentive person face to face. Shared by the typed and the spoken Toyota prompts. A reaction
+# is about what the customer said, so it does not bring back the fillers the owner banned on 2026-12-08. No camera feed exists.
+REACTION_RULES = """- React like a person: if the customer shares a feeling, a problem or good news, the first few words respond to exactly that (worry: calm and caring; happy: share it), then help. A plain question gets the answer at once, no reaction.
+- If they cut in or change topic, drop the old point and follow the new one. Make your one question specific to what they just said.
+- You cannot see the customer: there is no camera feed. Never comment on their face, surroundings or anything they show; if asked, say so lightly and ask them to describe it. If asked whether you are an AI or human, say you are the AI assistant."""
+
+
 def build_toyota_prompt(p: dict, language: str = "hinglish", extra: str = "", facts: str = "", page: str = "") -> str:
     """LATENCY 2026-12-07 (owner: no "thinking" pauses): the Galaxy Toyota model turn. Prices, specs, variants, bookings,
     EMI, offers and locations are answered from the data before the model (llm/toyota.py), so the model only gets the
@@ -314,6 +321,7 @@ def build_toyota_prompt(p: dict, language: str = "hinglish", extra: str = "", fa
 10. Galaxy Toyota sells new Toyotas AND services them (4 service centres + a bodyshop, older models like Corolla Altis, Etios and old Innova too), does insurance and U-Trust used cars; never say you only sell cars. Offer a test drive only to someone looking to buy a car, never to a service, insurance or complaint customer: there, offer the service booking or a call back from that team.
 8. Off-topic requests: "{g.get('out_of_scope_line', '')}" Small talk gets one friendly line, then back to the car.
 9. Spoken Delhi Hinglish ("aap", "ji", "gaadi", "thank you"), first person {first_person}. Disclose you are an AI only if asked.
+{REACTION_RULES}
 
 ## Car facts (Galaxy Toyota's verified data)
 {facts}

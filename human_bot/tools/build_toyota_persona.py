@@ -198,13 +198,21 @@ persona = {
         "renderer": "clips",
         "idle": "micro-motion every 3.5-6.5 s (tiny nod or tilt) + blink every 3-5 s + 4 deg head drift",
         "gestures": {
-            "neutral": ["small_nod", "idle", "tilt_head"], "warm": ["open_palm", "nod", "tilt_head"],
-            "enthusiastic": ["lean_in", "nod", "open_palm"], "concerned": ["tilt_head", "slow_nod"],
-            "empathetic": ["slow_nod", "tilt_head"], "thinking": ["look_up", "pause"],
-            "question": ["tilt_head", "small_nod"],
+            "neutral": ["small_nod", "idle", "tilt_head", "hand_rest", "micro_shake"],
+            "warm": ["open_palm", "nod", "tilt_head", "smile", "chest_tap"],
+            "enthusiastic": ["lean_in", "nod", "open_palm", "excited_hand", "throw_arms"],
+            "concerned": ["tilt_head", "slow_nod", "worry_hand", "sigh_gesture"],
+            "empathetic": ["slow_nod", "tilt_head", "heart_gesture", "reassuring_hand"],
+            "thinking": ["look_up", "pause", "chin_stroke", "finger_tap"],
+            "question": ["tilt_head", "small_nod", "hand_raise", "puzzle"],
         },
-        "listening": {"onset": "attend", "ack": ["micro_nod", "micro_tilt"], "concerned": "tilt_head",
-                      "empathetic": "slow_nod"},
+        "indian_gestures": [
+            "head_wobble",      # Indian agreement nod
+            "palm_up",          # Respectful gesture
+            "namaste_join",     # Namaste gesture
+        ],
+        "listening": {"onset": "attend", "ack": ["micro_nod", "micro_tilt", "head_wobble", "hand_on_heart"],
+                      "concerned": "tilt_head", "empathetic": "slow_nod"},
         "barge_in": "freeze mouth within 120 ms of user speech",
         "backchannel": "head_wobble (Indian agreement nod) once, then back to the listening tilt",
     },

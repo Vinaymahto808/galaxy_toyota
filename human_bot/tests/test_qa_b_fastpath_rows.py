@@ -47,6 +47,18 @@ class FastRows(unittest.TestCase):
         self.assertIn("Elite Protection", by["V003"])
         self.assertNotIn("reschedule kar deti", by["V051"])
 
+    def test_no_held_row_is_live(self):
+        """2026-12-15: the live file had become a copy of the held one (unconfirmed prices, waiting, EMI)."""
+        self.assertGreater(len(self.rows), 100)
+        self.assertFalse([r["url"] for r in self.rows if r.get("held")])
+        held = json.loads(ROWS.with_name("fastpath_rows_held.json").read_text(encoding="utf-8"))["rows"]
+        self.assertFalse({r["url"] for r in held} & {r["url"] for r in self.rows})
+
+    def test_held_rows_are_never_loaded(self):
+        from llm import fastpath
+        row = {"url": "qa://x/1", "questions": ["hyryder price"], "answer": "11 lakh?"}
+        self.assertEqual(len(fastpath.rows_from_json({"rows": [row, {**row, "held": True}]})), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

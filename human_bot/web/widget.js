@@ -34,9 +34,19 @@
   var LABEL = escHtml((tag && tag.getAttribute("data-label")) || "Talk to sales");
   var ACCENT = safeColor(tag && tag.getAttribute("data-accent"), "#0b2f6b");
   var SIDE = ((tag && tag.getAttribute("data-position")) || "right").toLowerCase() === "left" ? "left" : "right";
+  var FACE_V2 = true;
+  try {
+    var face = new URLSearchParams(location.search).get("face");
+    var dataFace = tag && tag.getAttribute("data-face");
+    if (face === "v1" || (!face && dataFace === "v1")) FACE_V2 = false;
+  } catch (e) {}
   /* Static portrait bubble (default). Text pill is available only when explicitly requested. */
   var LAUNCHER = ((tag && tag.getAttribute("data-launcher")) || "bubble").toLowerCase() === "pill" ? "pill" : "bubble";
   var RING = safeColor(tag && tag.getAttribute("data-ring"), "#2f8bff");
+  /* card look: the server's HUMAN_BOT_UI; ?ui=split / ?ui=classic on the site page for a test */
+  var UI = /*UI_DEFAULT*/"";
+  try { UI = new URLSearchParams(location.search).get("ui") || UI; } catch (e) {}
+  var SPLIT = UI === "split" && LAUNCHER === "bubble";
   if (window.__hhBotLoaded) return;
   window.__hhBotLoaded = true;
 
@@ -121,9 +131,6 @@
     "  display:none;flex-direction:column;",
     "  transform:translateX(24px) scale(.98);opacity:0;transition:transform .22s cubic-bezier(.2,.8,.2,1),opacity .18s ease,width .25s ease,height .25s ease}",
     ".panel.open{display:flex;transform:none;opacity:1}",
-    /* Anam pre-warm: the hidden card is laid out (out of the launcher's flow) and see-through, so its video renders
-       while it connects; taps pass through to the site */
-    ".panel.warm:not(.open){display:flex;position:fixed;bottom:0;" + SIDE + ":0;opacity:.01;transform:none;pointer-events:none!important;transition:none}",
     /* mini: the card's minimize icon turns it into a passport-size photo of Neha; the call keeps going.
        Size follows the screen: ~12% of the viewport width, never smaller than 120 px or larger than 170 px. */
     ".panel.mini{width:clamp(120px,12vw,170px);height:auto;aspect-ratio:150/190;border-radius:16px}",
@@ -221,8 +228,73 @@
         '<span class="txt"><b id="lname">' + LABEL + '</b><span>Chat · replies in seconds</span></span>' +
         '<i class="pulse"></i></button>');
 
+  /* a phone held sideways: the open card keeps the whole screen too (it used to turn into a small floating card on rotation) */
+  var SIDEWAYS = "(max-height:520px) and (pointer:coarse)";
+  var SHEET = "@media " + SIDEWAYS + "{.panel.open:not(.mini){position:fixed;top:0;left:0;right:0;bottom:0;width:100%!important;height:100vh!important;height:100dvh!important;max-height:none;border-radius:0;box-shadow:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}.panel.mini{width:110px!important}}";
+  if (SPLIT) style.textContent += "\n" + [
+    /* 2026-12-12 split look: her face in a circle over a dark name pill; a light rounded card; the "ask Neha" board */
+    ".panel{width:400px!important;height:min(660px,calc(100dvh - 40px - var(--lift,0px)))!important;background:#f7f7f8;border-radius:28px}.panel iframe{background:#f7f7f8}",
+    ".panel.mini{width:clamp(120px,12vw,170px)!important;height:auto!important;border-radius:16px}",
+    ".teaser,.teaser.show{display:none}",
+    ".bubble{width:208px;height:118px}.bubble .ring,.bubble .glow,.bubble .disc{inset:auto;left:50%;top:0;width:84px;height:84px;margin-left:-42px}",
+    ".bubble .disc{box-sizing:border-box;border:2.5px solid #fff}.bubble .ring,.bubble .tag,.bubble .orbit{display:none}",
+    ".bubble .np{position:absolute;left:0;right:0;bottom:0;height:46px;border-radius:999px;background:rgba(28,29,33,.94);color:#fff;display:flex;align-items:center;justify-content:center;gap:10px;font-size:14px;line-height:1.2;font-weight:600;text-align:left;box-shadow:0 8px 22px rgba(8,18,34,.3)}",
+    ".bubble .np i{width:10px;height:10px;border-radius:50%;background:#19c81f;box-shadow:0 0 0 3px rgba(25,200,31,.25);flex:none}",
+    ".bubble:focus-visible .np{outline:2px solid #2f8bff;outline-offset:2px}",
+    ".dim{position:fixed;inset:0;background:rgba(10,11,15,.55);pointer-events:auto;opacity:0;visibility:hidden;transition:opacity .25s ease,visibility 0s .25s}",
+    /* 2026-12-16 owner: "attractive or transparent": clear glass, the site stays visible behind it; each question is a tile with its icon.
+       The fade sits on .in (an ancestor with opacity would switch the blur off until the fade ends). */
+    ".board{position:fixed;left:28px;top:50%;width:calc(100vw - 400px - 92px);max-width:820px;transform:translateY(-47%);visibility:hidden;transition:transform .4s cubic-bezier(.2,.8,.2,1),visibility 0s .3s;color:#fff}",
+    SIDE === "left" ? ".board{left:auto;right:28px}" : "",
+    ".wrap.ask .panel{z-index:1}.wrap.ask .dim{opacity:.45;visibility:visible;transition-delay:0s}.wrap.ask .board{visibility:visible;transition-delay:0s;transform:translateY(-50%)}",
+    ".board .in{opacity:0;transition:opacity .25s ease;position:relative;border-radius:26px;padding:clamp(20px,2.6vw,34px);border:1px solid rgba(255,255,255,.32);background:linear-gradient(140deg,rgba(255,255,255,.16),rgba(255,255,255,.03) 42%),rgba(16,17,22,.58);-webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4);box-shadow:0 24px 60px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.28)}.wrap.ask .board .in{opacity:1}",
+    "@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.board .in{background:rgba(16,17,22,.86)}}",
+    ".board h2{margin:0 44px 4px 0;font-size:clamp(22px,2.3vw,32px);line-height:1.15;font-weight:700;letter-spacing:-.01em;text-shadow:0 1px 10px rgba(0,0,0,.35)}",
+    ".board .sub{margin:0 0 clamp(14px,1.8vw,22px);font-size:14.5px;line-height:1.4;color:rgba(255,255,255,.88);text-shadow:0 1px 6px rgba(0,0,0,.4)}",
+    ".board ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:12px}.board li{display:flex}",
+    ".board li button{all:unset;box-sizing:border-box;width:100%;min-height:64px;display:flex;gap:13px;align-items:center;cursor:pointer;font-size:clamp(14.5px,1.25vw,17px);line-height:1.3;font-weight:600;padding:10px 14px 10px 11px;border-radius:16px;background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.2);transition:background .18s,border-color .18s,transform .18s}",
+    ".board li svg{flex:none;box-sizing:border-box;width:42px;height:42px;padding:10px;border-radius:12px;background:#eb0a1e;fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}",
+    ".board li button:hover{background:rgba(255,255,255,.25);border-color:rgba(255,255,255,.55);transform:translateY(-2px)}.board li button:active{transform:none}.board li button:focus-visible,.board .bx:focus-visible{outline:2px solid #fff;outline-offset:2px}",
+    ".board .bx{position:absolute;right:16px;top:16px;width:36px;height:36px;border:1px solid rgba(255,255,255,.3);border-radius:50%;background:rgba(0,0,0,.35);color:#fff;font-size:14px;cursor:pointer;display:grid;place-items:center}.board .bx:hover{background:#eb0a1e}",
+    "@media(max-width:1020px),(max-height:520px){.board,.dim{display:none}}",
+    "@media(prefers-reduced-motion:reduce){.board,.dim,.board .in,.board li button{transition:none}}",
+    "@media(max-width:520px){.panel{width:100%!important}.panel.open:not(.mini){height:100vh!important;height:100dvh!important;border-radius:0;background:#f7f7f8}.panel.open:not(.mini) iframe{background:#f7f7f8}",
+    "  .panel.mini{width:clamp(110px,32vw,140px)!important}.bubble{width:176px;height:100px}.bubble .ring,.bubble .glow,.bubble .disc{width:72px;height:72px;margin-left:-36px}.bubble .np{height:40px;font-size:12.5px;gap:8px}}"
+  ].join("\n");
+  style.textContent += "\n" + SHEET;
   root.appendChild(style);
   root.appendChild(wrap);
+  /* the board beside the open card: what she can be asked; a tap asks it in the card. Wide screens only; shown once per
+     page load, gone on close / minimise / page change. */
+  var boardSeen = reopening;
+  function board(on) {
+    if (!SPLIT) return;
+    if (on) { if (boardSeen) return; boardSeen = true; }
+    wrap.classList.toggle("ask", !!on);
+  }
+  if (SPLIT) {
+    var np = document.createElement("span"); np.className = "np"; np.innerHTML = "<i></i><span>Main Neha, aapki<br>AI Assistant</span>";
+    wrap.querySelector("#open").appendChild(np);
+    var dim = document.createElement("div"); dim.className = "dim";
+    var bd = document.createElement("div"); bd.className = "board"; bd.setAttribute("role", "region"); bd.setAttribute("aria-label", "Neha se poochhiye");
+    bd.innerHTML = '<div class="in"><button class="bx" type="button" aria-label="Band karein">✕</button>' +
+      '<h2>Neha se poochhiye…</h2><p class="sub">Sawaal par tap kijiye, ya seedha bolkar poochhiye.</p><ul></ul></div>';
+    var CAR = '<path d="M3 16v-3.5l2-1 2-4.5h9l3 4.5 2 1V16h-2M7 16h8M5.5 11.5h13"/><circle cx="6" cy="16.5" r="1.8"/><circle cx="17" cy="16.5" r="1.8"/>';
+    [["Innova Hycross ki price kya hai?", '<path d="M7 5h10M7 9h10M15 5c0 6-4 8-8 8l7 7M7 5h3c3 0 5 1.6 5 4"/>'],
+     ["Test drive book karni hai", '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/><path d="M3.4 10.5l6.3.8M20.6 10.5l-6.3.8M12 14.4V21"/>'],
+     ["Mere liye kaunsi Toyota sahi rahegi?", CAR],
+     ["Car service book karni hai", '<path d="M14.5 6.5a4.5 4.5 0 0 0-6 5.6L3.5 17a2.1 2.1 0 0 0 3 3l5-5a4.5 4.5 0 0 0 5.6-6l-2.8 2.8-2.6-2.6z"/>'],
+     ["Hybrid car ka mileage kitna hai?", '<path d="M5 19c0-9 5-14 15-14 0 10-5 14-11 14-1.500 0-3-.7-4-2M5 21c1-5 4-8 8-10"/>'],
+     ["Sabse paas ka showroom kahan hai?", '<path d="M12 21c-4.500-4.600-7-8-7-11a7 7 0 0 1 14 0c0 3-2.500 6.400-7 11z"/><circle cx="12" cy="10" r="2.500"/>']].forEach(function (x) {
+      var li = document.createElement("li"), b = document.createElement("button"), t = x[0];
+      b.type = "button"; b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + x[1] + "</svg><span></span>"; b.lastChild.textContent = t;
+      b.addEventListener("click", function () { toFrame({ type: "hhbot:ask", text: t }); });
+      li.appendChild(b); bd.querySelector("ul").appendChild(li);
+    });
+    wrap.insertBefore(bd, wrap.firstChild); wrap.insertBefore(dim, bd);
+    dim.addEventListener("click", function () { board(false); });
+    bd.querySelector(".bx").addEventListener("click", function () { board(false); });
+  }
 
   /* The bubble's living portrait: a muted, looping 200x200 clip of Neha over the still photo. It fades in only once
      it really plays; a 404, a decode error, a blocked autoplay or "reduce motion" leave the still photo. Paused
@@ -236,15 +308,14 @@
     v.muted = true; v.defaultMuted = true; v.loop = true; v.playsInline = true; v.autoplay = true; v.preload = "auto";
     v.setAttribute("muted", ""); v.setAttribute("playsinline", ""); v.setAttribute("aria-hidden", "true");
     v.addEventListener("playing", function () { v.classList.add("on"); });
-    // data-face="v2" (TEST, 2026-12-09): the calm closed-lip loop (prepared/bubble_v2.mp4: two whole-head idle takes,
-    // photo pose at both ends, so no jump at the loop); it falls back to the old loop if this server has none
-    var v2 = tag.getAttribute("data-face") === "v2";
-    try { if (new URLSearchParams(location.search).get("face") === "v2") v2 = true; } catch (e) {}
+    // The full 2D face is the default; v1 on the script tag or page URL keeps the legacy bubble loop.
+    // v2: WebM first (2026-12-15 owner: half the size of the mp4), then the mp4s (older iPhones), then the still photo.
+    var srcs = FACE_V2 ? ["/avatar_clips/bubble_v2.webm?set=neha_lp", "/avatar_bubble_v2.mp4", "/avatar_bubble.mp4"] : ["/avatar_bubble.mp4"], at = 0;
     v.addEventListener("error", function () {
-      if (v2 && v.src.indexOf("/avatar_bubble_v2.mp4") >= 0) { v.src = BASE + "/avatar_bubble.mp4"; return; }
+      if (++at < srcs.length) { v.src = BASE + srcs[at]; var q = v.play(); if (q && q.catch) q.catch(function () {}); return; }
       if (v.parentNode) v.parentNode.removeChild(v); bubbleVid = null;
     });
-    v.src = BASE + (v2 ? "/avatar_bubble_v2.mp4" : "/avatar_bubble.mp4");
+    v.src = BASE + srcs[0];
     disc.appendChild(v);
     bubbleVid = v;
     var p = v.play();
@@ -263,25 +334,40 @@
   var loaded = false;
   var open = false;
 
+  /* 2026-12-16 owner: the request form opens BESIDE the card, so her video is not touched. Only where there is room for it
+     (no answer = the card shows the form itself, over its chat). web/leadform.js draws it; the card checks and sends it. */
+  var side = null, sideBox = null;
+  function loadForm() { if (window.__hhLeadForm || document.getElementById("hh-leadform")) return; var s = document.createElement("script"); s.id = "hh-leadform"; s.async = true; s.src = BASE + "/leadform.js"; document.head.appendChild(s); }
+  function sideForm(d) {
+    if (d.act === "open") {
+      if (!open || !window.__hhLeadForm || window.innerWidth < panel.getBoundingClientRect().width + 400 || window.innerHeight < 420) return;
+      toFrame({ type: "hhbot:popup_ok", id: d.id });
+      board(false);
+      if (!sideBox) { sideBox = document.createElement("div"); sideBox.style.cssText = "position:absolute;bottom:0;" + SIDE + ":calc(100% + 16px);width:340px;z-index:1;pointer-events:none"; wrap.appendChild(sideBox); }
+      if (side) side.remove();
+      side = window.__hhLeadForm(sideBox, d.form, { send: function (v) { toFrame({ type: "hhbot:popup_send", v: v }); }, change: function (v) { toFrame({ type: "hhbot:popup_have", v: v }); }, close: function () { side = null; toFrame({ type: "hhbot:popup_closed" }); } });
+    } else if (side) {
+      if (d.act === "fill") side.fill(d.values || {});
+      if (d.act === "result") side.result(d.result || {});
+      if (d.act === "close") { side.close(true); side = null; }
+    }
+  }
+
   function frameUrl() {
     var p = new URLSearchParams();
     if (PERSONA) p.set("persona", PERSONA);
     p.set("accent", ACCENT);
     p.set("ctx", JSON.stringify(ctx));
     p.set("autostart", "1");   // the click on the launcher is the user gesture: the card greets at once, no start button
+    if (UI) p.set("ui", UI);
     p.set("host", location.origin);   // the card pins its postMessage traffic to this page's origin
     p.set("avatar", /*AVATAR_DEFAULT*/"" || "lp");   // LivePortrait lips (owner 2026-11-30); the server's HUMAN_BOT_AVATAR_DEFAULT (e.g. "th", 2026-12-07) replaces it
     p.set("clips", "neha");      // local Neha puppet/reactions; do not replace it with a live alternate face
-    /* Anam TEST (owner 2026-12-02): a site page opened with ?avatar=anam opens the card on the live Anam face.
-       The server only mints a token when it runs with HUMAN_BOT_ANAM_TEST=1; otherwise the card stays 2D. */
-    try { if (new URLSearchParams(location.search).get("avatar") === "anam") p.set("live", "anam"); } catch (e) {}
-    /* the new 2D face (2026-12-10): data-face="v2" on the script tag, or a site page opened with ?face=v2 */
-    try { if ((tag && tag.getAttribute("data-face") === "v2") || new URLSearchParams(location.search).get("face") === "v2") p.set("face", "v2"); } catch (e) {}
+    if (FACE_V2) p.set("face", "v2");
     /* data-clips="neha" (default) | "sample" — which reaction-clip set the card plays */
     var clips = tag && tag.getAttribute("data-clips");
     if (clips) p.set("clips", clips);
-    /* data-card="rt" (2026-12-08): the realtime speech-to-speech card (/rt: gpt-realtime voice + Anam face) instead of
-       the chained card. The server adds it with HUMAN_BOT_WIDGET_CARD=rt. */
+    /* data-card="rt" (2026-12-08): the realtime speech-to-speech card (/rt) instead of the chained card. */
     if (tag && tag.getAttribute("data-card") === "rt") return BASE + "/rt?" + p.toString();
     return BASE + "/embed?" + p.toString();
   }
@@ -289,34 +375,9 @@
   function toFrame(msg) {
     try { frame.contentWindow.postMessage(msg, ORIGIN); } catch (e) {}
   }
-  /* Anam TEST pre-warm (owner 2026-12-03 "it takes time"): on a page opened with ?avatar=anam the card loads hidden
-     right away (no greeting: no autostart, ?warm=1) so the Anam stream is connecting before the bubble is clicked;
-     the click then starts the conversation in that card. Not opened within 45 s: the hidden card is unloaded (its
-     Anam session stops with it) to save the free plan's minutes; the next click loads it the normal way. */
-  var warmT = null;
-  function anamPage() { try { return new URLSearchParams(location.search).get("avatar") === "anam"; } catch (e) { return false; } }
-  function prewarm() {
-    if (loaded || open || !anamPage()) return;
-    ctx = pageContext();
-    if (siteFormButton()) ctx.page.site_form = true;
-    var u = frameUrl().replace("autostart=1", "autostart=0") + "&warm=1";
-    frame.src = u;
-    loaded = true;
-    panel.classList.add("warm");
-    frame.addEventListener("load", function () { toFrame({ type: "hhbot:ctx", ctx: ctx }); });
-    warmT = setTimeout(function () {
-      warmT = null;
-      if (open) return;
-      panel.classList.remove("warm");
-      frame.src = "about:blank";
-      loaded = false;
-    }, 45000);
-  }
   function show() {
     open = true;
     bubbleVideo(false);
-    if (warmT) { clearTimeout(warmT); warmT = null; }
-    panel.classList.remove("warm");
     if (!loaded) {
       ctx = pageContext();
       if (siteFormButton()) ctx.page.site_form = true;   // the server lets Neha fill this page's own booking form
@@ -326,8 +387,10 @@
     } else {
       toFrame({ type: "hhbot:open" });   // re-opened: the card re-arms its mic and idle motion
     }
+    setTimeout(loadForm, 1500);       // ready before it is needed, after the card's own files
     panel.classList.add("open");
     panel.classList.remove("mini");   // the launcher always opens the full card
+    board(true);
     teaser.classList.remove("show");
     wrap.querySelector("#open").style.display = "none";
     avoidCorner();                    // the open card steps over full-width bars only: re-measure now, not in a second
@@ -339,6 +402,8 @@
   }
   function hide() {
     open = false;
+    if (side) { side.close(true); side = null; }
+    board(false);
     bubbleVideo(true);
     setTimeout(function () { try { wrap.querySelector("#open").focus({ preventScroll: true }); } catch (e) {} }, 0);   // keyboard users land back on the bubble
     panel.classList.remove("open");
@@ -350,7 +415,6 @@
   function toggle() { open ? hide() : show(); }
 
   wrap.querySelector("#open").addEventListener("click", show);
-  if (anamPage()) setTimeout(prewarm, 0);   // Anam test page: connect before the click
   wrap.querySelector("#close").addEventListener("click", hide);
   teaser.querySelector(".close").addEventListener("click", function (e) {
     e.stopPropagation(); teaser.classList.remove("show");
@@ -366,9 +430,11 @@
     var d = e.data || {};
     if (d.type === "hhbot:close") hide();
     if (d.type === "hhbot:warm_ready" && open) toFrame({ type: "hhbot:open" });   // opened before the warm card was listening
-    if (d.type === "hhbot:size") { panel.classList.toggle("mini", d.size === "mini"); fitKeyboard(); avoidCorner(); }
-    if (d.type === "hhbot:navigate") { navigate(d.path); if (isPhone()) goMini(); }
+    if (d.type === "hhbot:size") { if (d.size === "mini") board(false); panel.classList.toggle("mini", d.size === "mini"); fitKeyboard(); avoidCorner(); }
+    if (/^hhbot:(navigate|siteform|siteform_open)$/.test(d.type)) board(false);
+    if (d.type === "hhbot:navigate") navigate(d.path);   // the card keeps its size (owner 2026-12-16)
     if (d.type === "hhbot:siteform_open") requestSiteForm(d.data || {});
+    if (d.type === "hhbot:popup") sideForm(d);
     // initiate_phone_call (2026-12-10): the card asks the page to open the phone's dialer on a location's number
     if (d.type === "hhbot:dial" && typeof d.tel === "string" && /^tel:\+91[6-9]\d{9}$/.test(d.tel)) { try { window.location.href = d.tel; } catch (x) {} }
     if (d.type === "hhbot:siteform") {
@@ -383,29 +449,29 @@
     }
   });
 
-  /* Phones: the card fills the screen. When the customer scrolls the website (or Neha opens a page / fills the
-     site's form) the card shrinks to her photo in the corner; the call keeps going and she keeps talking from it.
+  /* Phones: the card fills the screen and stays full until the customer minimises it with the cross (owner 2026-12-16:
+     "phone par card apne aap chhota nahi hona chahiye"): not on scroll, touch, a page Neha opens or the site's form.
      Tapping the photo brings the full card back (embed.html). */
   function isPhone() { try { return window.matchMedia("(max-width:520px)").matches; } catch (e) { return false; } }
+  /* a phone for the rule above: also one held sideways. Apart from isPhone(), which stands for the full-screen layout. */
+  function staysFull() { try { return isPhone() || window.matchMedia("(pointer:coarse)").matches; } catch (e) { return isPhone(); } }
+  function isSheet() { try { return isPhone() || window.matchMedia(SIDEWAYS).matches; } catch (e) { return isPhone(); } }   // the open card fills the screen
   function goMini() {
     if (!open || panel.classList.contains("mini")) return;
-    panel.classList.add("mini");
+    panel.classList.add("mini"); board(false);
     toFrame({ type: "hhbot:size", size: "mini" });
     fitKeyboard();
     avoidCorner();
   }
   /* 2026-12-02 (owner: "scrolling the website used to make the card small, now it stays big"): scrolling the page
-     shrinks the card on EVERY screen size, not only phones (it was gated by isPhone(), so laptops never shrank).
+     shrinks the card on laptops and desktops. Phones: never (staysFull, owner 2026-12-16).
      It stays small until the visitor taps it (embed.html restores it and posts hhbot:size normal). */
   var scrollFrom = null;
   window.addEventListener("scroll", function () {
-    if (!open || panel.classList.contains("mini") || kbOpen()) { scrollFrom = null; return; }   // the keyboard opening pans the page: not a scroll
+    if (!open || panel.classList.contains("mini") || staysFull()) { scrollFrom = null; return; }
     var y = window.pageYOffset || 0;
     if (scrollFrom === null) scrollFrom = y;
     if (Math.abs(y - scrollFrom) > 40) { scrollFrom = null; goMini(); }
-  }, { passive: true });
-  document.addEventListener("touchmove", function (e) {
-    if (open && !panel.classList.contains("mini") && !kbOpen() && e.target !== host) goMini();
   }, { passive: true });
   // a reload-navigation (hhbot_reopen) re-opens the card: it comes back small if it was small when the page left
   window.addEventListener("pagehide", function () {
@@ -418,7 +484,7 @@
      (Chrome Android and iOS Safari shrink only the visual viewport). While the keyboard is up, the full card is
      pinned to the visible area above it; it goes back to normal when the keyboard closes. */
   var VV = window.visualViewport || null;
-  function kbOpen() { return !!(VV && isPhone() && Math.abs((VV.scale || 1) - 1) < 0.05 && VV.height < window.innerHeight - 120); }   // not a pinch-zoom
+  function kbOpen() { return !!(VV && isSheet() && Math.abs((VV.scale || 1) - 1) < 0.05 && VV.height < window.innerHeight - 120); }   // not a pinch-zoom
   var pinned = false;
   function fitKeyboard() {
     if (!VV) return;
@@ -427,7 +493,7 @@
       pinned = true;
       panel.style.top = Math.round(VV.offsetTop) + "px";
       panel.style.bottom = "auto";
-      panel.style.height = panel.style.maxHeight = Math.max(200, Math.round(VV.height)) + "px";
+      panel.style.height = panel.style.maxHeight = Math.max(120, Math.round(VV.height)) + "px";
     } else if (pinned) {
       pinned = false;
       panel.style.top = panel.style.bottom = panel.style.height = panel.style.maxHeight = "";
@@ -660,7 +726,6 @@
   /* "book karna hai": open the website's own booking form and type in what Neha already knows (step 1 only: name,
      phone, centre). The customer finishes it on the site, or tells Neha and she fills the rest after the read-back. */
   function openSiteForm(d) {
-    if (isPhone()) goMini();
     var already = openPopupName();
     var start;
     if (already) start = Promise.resolve(already);
@@ -691,7 +756,6 @@
     // popup would be left half-filled in front of the customer (2026-11-24). Do not open it; the server files the lead.
     var need = ["name", "phone", "brand", "model"].filter(function (k) { return !String(d[k] || "").trim(); });
     if (need.length) return Promise.resolve(fail("missing " + need.join(",")));
-    if (isPhone()) goMini();
     FORM_ROOT = document;
     var already = openPopupName(), waitName;
     if (already) {                         // opened earlier on "book karna hai": fill that one

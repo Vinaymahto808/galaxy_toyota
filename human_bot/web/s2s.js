@@ -5,23 +5,17 @@
  *     {mode: "s2s"} (llm/rt_voice.py mints it; the API key never reaches the browser).
  *   - Facts never come from the model's memory: it calls toyota_answer / kb_search / book_request, which this module
  *     relays to POST /rt/tool (the chained card's own llm/toyota.py data answers, the website KB, the lead file).
- *   - Her voice: with the Anam face live (?live=anam) the WebRTC track is muted here and its PCM (24 kHz, AudioWorklet)
- *     goes into Anam's audio passthrough, so Anam plays it with matching lips. Without Anam the track plays here and the
- *     2D face's mouth follows its loudness.
- *   - Barge-in: the Realtime semantic VAD cuts her answer server-side (interrupt_response); here Anam is interrupted and
- *     the UI goes back to listening. A tap on the mic / her face while she speaks cancels the response the same way.
+ *   - Her voice: the WebRTC track plays in the card, and the 2D face's mouth follows its loudness.
+ *   - Barge-in: the Realtime semantic VAD cuts her answer server-side (interrupt_response); a tap on the mic / her face
+ *     while she speaks cancels the response the same way.
  *   - Captions come from the realtime transcripts; each finished turn is posted to /rt/turn (this server only), so the
  *     conversation is recorded like a chained one.
  * Why WebRTC (not a WebSocket with PCM deltas): the call gets the browser's jitter buffer, Opus and echo cancellation for
- * free, the server knows exactly how much of her answer was heard when it truncates on a barge-in, and the no-Anam path
- * needs no hand-made audio scheduler. The PCM for Anam is tapped from the same track.
+ * free, the server knows exactly how much of her answer was heard when it truncates on a barge-in; the card needs no
+ * hand-made audio scheduler.
  * The card keeps everything else (face, captions, mic button, request form). start() throws on any failure and the card
  * falls back to the chained pipeline.
  */
-const WORKLET = `class Pcm extends AudioWorkletProcessor { process(inp) { const ch = inp[0] && inp[0][0]; if (ch) { const o = new Int16Array(ch.length);
-  for (let i = 0; i < ch.length; i++) { const s = Math.max(-1, Math.min(1, ch[i])); o[i] = s < 0 ? s * 32768 : s * 32767; } this.port.postMessage(o.buffer, [o.buffer]); } return true; } }
-  registerProcessor("s2s-pcm24", Pcm);`;
-
 const postJ = (url, body, ms = 10000) => {
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
   return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}), signal: ctl.signal })
@@ -39,18 +33,16 @@ const LAM_VIS = ["C", "B", "D", "C", "E", "H", "C", "B", "F", "D"];   // mouth c
 const rmsOf = (an, buf) => { an.getFloatTimeDomainData(buf); let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i]; return Math.sqrt(s / buf.length); };
 
 export async function start(H) {
-  const { state, LIVE, MIC, $ } = H;
+  const { state, MIC, $ } = H;
   const T0 = performance.now();
   const S = {
-    pc: null, dc: null, track: null, el: null, rs: null, ac24: null, an: null, abuf: null, liveAn: null, liveSrc: null,
-    botOn: false, route: "local", tailT: 0, responding: false, stopped: false, userEl: null, botEl: null, botText: "",
-    lastVoice: 0, waiting: false, heard: false, quietAt: 0, mouth: false, iv: 0, lat: [], pend: [], pendN: 0, cutResp: null,
+    pc: null, dc: null, track: null, el: null, an: null, abuf: null,
+    botOn: false, route: "local", responding: false, stopped: false, userEl: null, botEl: null, botText: "",
+    lastVoice: 0, waiting: false, heard: false, quietAt: 0, mouth: false, iv: 0, lat: [], cutResp: null,
   };
   const DBG = (window.__s2s = { S, lat: S.lat, events: [], tools: [], usage: [], t0: Date.now() });
   const log = (...a) => console.log("[s2s]", ...a);
   const send = (o) => { try { if (S.dc && S.dc.readyState === "open") S.dc.send(JSON.stringify(o)); } catch (e) {} };
-  const anamOk = () => !!(LIVE.anam && LIVE.on && !$("live").muted);
-
   // ---- 1. the client secret (our server; the API key stays there) and 2. the card's own mic (echo cancellation on),
   // cloned for the call: asked together (2026-12-09 lag pass: they ran one after the other)
   const C = (DBG.conn = {});
@@ -124,54 +116,21 @@ export async function start(H) {
 
   // ---- her voice
   async function onTrack(rs) {
-    S.rs = rs;
     const el = S.el = new Audio(); el.autoplay = true; el.muted = true; el.srcObject = rs;   // an element keeps the remote audio flowing (Chrome)
     el.play().catch(() => {});
     try {                                                     // loudness: lips (2D), latency meter
       const ac = H.ensureActx();
       S.an = ac.createAnalyser(); S.an.fftSize = 512; S.an.smoothingTimeConstant = 0.5; S.abuf = new Float32Array(512);
-      ac.createMediaStreamSource(rs).connect(S.an);
+      const src = ac.createMediaStreamSource(rs); src.connect(S.an);
+      const v2 = ac.createAnalyser(); v2.fftSize = 1024; src.connect(v2); window.__hhVoice = v2;   // split_hg.js: voice -> her HeyGen lip motion
     } catch (e) { S.an = null; }
-    // 2026-12-09: the 24 kHz context + worklet only when the Anam face can be on (?live=anam): without it they were a
-    // second audio device + a 375-per-second message stream doing nothing on every S2S call
-    if (H.q && H.q.get("live") === "anam" || LIVE.anam || LIVE.provider === "anam") await pcmTap(rs);
-  }
-  async function pcmTap(rs) {
-    if (S.ac24 || S.stopped) return;
-    try {                                                     // PCM16 24 kHz for Anam's passthrough
-      const ac = S.ac24 = new AudioContext({ sampleRate: 24000 });
-      await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
-      const node = new AudioWorkletNode(ac, "s2s-pcm24");
-      ac.createMediaStreamSource(rs).connect(node);
-      node.port.onmessage = (e) => toAnam(new Int16Array(e.data));
-      ac.resume().catch(() => {});
-    } catch (e) { console.warn("[s2s] no PCM tap, Anam cannot be fed:", e && e.message); S.ac24 = null; }
-  }
-  function toAnam(a) {
-    if (S.route !== "anam" || !(S.botOn || performance.now() < S.tailT) || !LIVE.anam) { S.pend = []; S.pendN = 0; return; }
-    S.pend.push(a); S.pendN += a.length;
-    if (S.pendN < 960) return;                                // ~40 ms chunks
-    const out = new Int16Array(S.pendN); let o = 0; for (const p of S.pend) { out.set(p, o); o += p.length; }
-    S.pend = []; S.pendN = 0;
-    try { LIVE.anam.sendChunk(new Uint8Array(out.buffer)); } catch (e) { console.warn("[s2s] Anam send failed", e); }
-  }
-  function liveAnalyser() {                                   // Anam's own audio (what the customer hears with the face on)
-    try {
-      const s = $("live").srcObject;
-      if (!s || !s.getAudioTracks || !s.getAudioTracks().length) return null;
-      if (S.liveSrc !== s) { S.liveSrc = s; const ac = H.ensureActx(); S.liveAn = ac.createAnalyser(); S.liveAn.fftSize = 512; ac.createMediaStreamSource(s).connect(S.liveAn); }
-      return S.liveAn;
-    } catch (e) { return null; }
   }
 
   // ---- speaking / listening UI on the card
   function botStart() {
     if (S.botOn) return;
-    S.botOn = true; S.route = anamOk() ? "anam" : "local";
-    if (S.route === "anam" && !S.ac24 && S.rs) pcmTap(S.rs);  // Anam came up although the page did not ask for it
-    if (S.route === "anam") H.anamUnmute();
-    if (S.el) S.el.muted = S.route === "anam";               // one voice: Anam plays it, else this element
-    if (S.route === "anam") LIVE.talking = true;
+    S.botOn = true; S.route = "local";
+    if (S.el) S.el.muted = false;
     H.typing(false);
     document.body.classList.add("speaking"); $("mic").classList.add("hold");
     H.setStatus("speaking", true);
@@ -193,10 +152,12 @@ export async function start(H) {
       if (s.length < 4) continue;
       // the transcript runs ahead of her voice: the reaction waits until about where this sentence is heard (~15 chars/s)
       const n = S.botN, wait = Math.max(0, Math.min(8000, S.startAt + from * 65 - performance.now()));
+      const firstSentence = from === 0 && S.firstReactN !== n;
       const question = /\?["'”)]?$/.test(s);
       setTimeout(() => {
         const now = performance.now();
-        if (!S.botOn || S.botN !== n || now - (S.reactAt || 0) < 1200) return;
+        if (!S.botOn || S.botN !== n || (!firstSentence && now - (S.reactAt || 0) < 1200)) return;
+        if (firstSentence) S.firstReactN = n;
         S.reactAt = now;
         // ?face=v2: the emotion from the sentence's words (sorry -> concerned, badhai -> enthusiastic, ...)
         try { H.react("talking", null, { emotion: H.fv2 ? H.fv2.emotion(s) : question ? "neutral" : "warm", text: s }); } catch (e) {}
@@ -207,12 +168,7 @@ export async function start(H) {
     if (!S.botOn && !cut) return;
     S.botOn = false;
     try { if (H.fv2) H.fv2.end(); } catch (e) {}
-    if (S.route === "anam" && LIVE.anam) {
-      if (cut) { try { LIVE.anam.interrupt(); } catch (e) {} }
-      else { S.tailT = performance.now() + 350; const a = LIVE.anam; setTimeout(() => { if (!S.botOn && LIVE.anam === a) a.endSequence(); }, 380); }
-    }
     if (S.el) S.el.muted = true;
-    LIVE.talking = false;
     lips(false);
     document.body.classList.remove("speaking"); $("mic").classList.remove("hold");
     try { H.wave(false); H.react("idle"); } catch (e) {}
@@ -228,8 +184,7 @@ export async function start(H) {
   S.iv = setInterval(() => {
     const now = performance.now();
     let m = 0; try { if (MIC.an) m = rmsOf(MIC.an, S.mbuf || (S.mbuf = new Float32Array(MIC.an.fftSize))); } catch (e) {}
-    const outAn = S.route === "anam" && S.botOn ? liveAnalyser() : S.an;
-    let b = 0; try { if (outAn) b = rmsOf(outAn, S.abuf); } catch (e) {}
+    let b = 0; try { if (S.an) b = rmsOf(S.an, S.abuf); } catch (e) {}
     const live = !!(H.mouthLive && H.PUP && H.PUP.on && S.an);   // the 2D lips read her voice (else the fake loop)
     if (m > 0.02 && !S.heard && !state.muted) S.lastVoice = now;
     // deaf-call watchdog (2026-12-09, see connectOnce): the customer has clearly been talking (2.5 s of voice on the card's
@@ -283,6 +238,8 @@ export async function start(H) {
     if (S.pre.size > 20) S.pre.clear();
     S.pre.set(ev.call_id, toolCall({ name: ev.name, arguments: ev.arguments, call_id: ev.call_id }, S.userN));
   }
+  // 2026-12-15 owner "chhote jawab": the small model read a whole tool result aloud (22 s); the size rule travels with the result
+  const sayShort = (o) => (o && typeof o === "object" && !Array.isArray(o) ? { ...o, how_to_say: "Speak ONE short sentence with only the fact that answers the customer (numbers, phone and safety steps exactly as given), like a person would say it, not read it; ONE short question only if the next step needs it. Under 25 words. car_facts is for later questions: never read it out. A worried or upset customer hears a few caring words first. Do not read out the rest. Exception: a line you were told to say exactly." } : o);
   async function runTools(items) {
     const calls = (items || []).filter((x) => x.type === "function_call");
     if (!calls.length) return;
@@ -292,12 +249,13 @@ export async function start(H) {
       const p = S.pre && S.pre.get(c.call_id); if (p) S.pre.delete(c.call_id);
       return p || toolCall(c, userN);
     }));
-    for (const [c, out] of outs) send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: c.call_id, output: JSON.stringify(out) } });
+    for (const [c, out] of outs) send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: c.call_id, output: JSON.stringify(sayShort(out)) } });
     // the answer is spoken only if the customer has not spoken again meanwhile: their new turn already has its own
     // response (2026-12-09: a late kb_search reply made her answer the old question again, right after the new one)
-    if (S.stopped) return;
+    if (S.stopped || S.fixing) return;
     if (S.userN !== userN || S.responding) { log("tool answer kept, not spoken: the customer moved on"); return; }
     if (outs.every(([, o]) => o && o.said_on_screen)) { log("fixed line spoken by the card (MuseTalk), no model reply"); return; }
+    S.askedAt = performance.now();
     send({ type: "response.create" });
   }
   async function toolCall(c, userN) {
@@ -305,6 +263,10 @@ export async function start(H) {
       const body = { session_id: state.sid, name: c.name, arguments: c.arguments, call_id: c.call_id };
       // 2026-12-09: a busy server answered one call after 14 s (the 12 s timeout gave "tool unreachable", and she then
       // stopped asking the tool: "price team se confirm karke"). A slow try is asked once more on a fresh request.
+      // 2026-12-15 real-voice test: the model heard "Taisor" as "Fortuner", the caption had it right. The caption of this
+      // turn goes along when it is there; it usually comes ~1 s later (measured), so a late one is checked by recheckCar.
+      const item = S.itemId, seen = item && S.heardId === item;
+      if (c.name === "toyota_answer") { if (seen) body.heard = S.heardText; else S.unchecked = { item, userN, args: c.arguments, t0 }; }
       let res;
       for (const ms of [6000, 8000]) {
         try { res = await postJ("/rt/tool", body, ms); if (res.ok || (res.status && res.status < 500)) break; }
@@ -315,9 +277,15 @@ export async function start(H) {
         answer: "", source: "error",
         note: "The lookup failed this once (slow network). Say one short line that the connection is slow and ask them to " +
               "ask again in a moment. Do not say the team will confirm it, do not guess; next time call toyota_answer as usual." };
+      // 2026-12-12: the answer exists as a HeyGen take of her saying exactly this -> the card says it, the model stays quiet
+      if (c.name === "toyota_answer" && out.answer && S.userN === userN && H.sayLib) {
+        let said = null; try { said = H.sayLib(out.answer, (() => { try { return JSON.parse(c.arguments).question || ""; } catch (e) { return ""; } })()); } catch (e) {}
+        if (said) { H.typing(false); S.waiting = false; turn("assistant", said); out = { answer: said, source: out.source, said_on_screen: true,
+          note: "This exact answer was already spoken to the customer in your voice. Say nothing now; wait for the customer." }; }
+      }
       // 2026-12-09 real-mic test: she read the data answers word for word (14-16 s, disclaimers and the follow-up
       // question included; 4 of 10 answers ran into the next question). The model follows this next to the answer.
-      if (c.name === "toyota_answer" && out.answer) out = Object.assign({}, out, { speak: SPEAK_HINT });
+      if (c.name === "toyota_answer" && out.answer && !out.said_on_screen) out = Object.assign({}, out, { speak: SPEAK_HINT, answer: phones(out.answer, c.arguments + " " + (S.heardText || "")) });
       // initiate_phone_call (2026-12-10): the dialer opens on that location's number as soon as the server confirms it
       if (c.name === "initiate_phone_call" && out && out.ok && out.number) { try { H.dial && H.dial(out.number); } catch (e) {} try { if (Array.isArray(out.actions) && H.showActions) H.showActions(out.actions); } catch (e) {} }
       // 2026-12-10: the dial line has a pre-rendered MuseTalk video -> the card speaks it with the real lip-sync and
@@ -331,6 +299,36 @@ export async function start(H) {
       log("tool", c.name, res && res.status, Math.round(performance.now() - t0) + " ms");
       return [c, out];
   }
+  // the caption came after the answer was fetched: ask the server whether it names another car than the model heard. If so
+  // the wrong answer is stopped (usually before its first sound) and the right one is spoken.
+  // 2026-12-15: asked only for a timing she also read the phone number, and got a digit wrong. A number goes to the model only when the customer
+  // asks for one (it is on the card's buttons anyway), and then digit by digit.
+  const PHONE = /(?:\+?91[ -]?)?\b(\d{5}) ?(\d{5})\b/g, ASKS_NO = /number|phone|contact|call|whats ?app|helpline|baat kar|accident|breakdown|towing|start nahi|band ho|नंबर|नम्बर|फोन|फ़ोन|कॉल|संपर्क|एक्सीडेंट/i;
+  const phones = (a, q) => ASKS_NO.test(q) ? a.replace(PHONE, (_, x, y) => [...x].join(" ") + ", " + [...y].join(" ")) : a.replace(/,? *(?:aur )?(?:phone|call)(?: number)?:? (?=(?:\+?91[ -]?)?\d{5} ?\d{5})/gi, " ").replace(PHONE, "").replace(/ +([.,;])/g, "$1").replace(/ {2,}/g, " ");
+  async function recheckCar(id, text) {
+    const u = S.unchecked; if (!u || u.item !== id || !text) return;
+    S.unchecked = null;
+    const now = () => S.userN === u.userN && !S.stopped;
+    let d = null;
+    try { const r = await postJ("/rt/tool", { session_id: state.sid, name: "toyota_answer", arguments: u.args, heard: text, recheck: true }, 4000); d = r.ok ? r.data : null; } catch (e) {}
+    DBG.recheck = (DBG.recheck || []).concat([[Math.round(performance.now() - u.t0), !!(d && d.corrected), S.botOn]]).slice(-50);
+    if (!d || !d.corrected || !d.answer || !now() || (H.libOn && H.libOn())) return;
+    S.fixing = true;                                     // the stopped response's own tool calls / text are not used
+    // a response asked for a moment ago is not "responding" yet: wait for it, else the cancel misses it and it speaks on
+    for (let i = 0; i < 60 && S.askedAt && !S.responding; i++) await new Promise((r) => setTimeout(r, 25));
+    S.dead = S.respId;                                   // its late words are not shown either
+    if (S.responding) send({ type: "response.cancel" });
+    send({ type: "output_audio_buffer.clear" });
+    if (S.botEl) { S.botEl.remove(); S.botEl = null; } S.botText = "";
+    if (S.botOn) botEnd(true);
+    for (let i = 0; i < 40 && S.responding; i++) await new Promise((r) => setTimeout(r, 25));
+    S.fixing = false;
+    if (!now()) return;
+    S.waiting = true; H.typing(true);
+    send({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text",
+      text: "The customer's question was misheard. They asked: \"" + text.slice(0, 300) + "\" (about " + d.corrected + "). Any earlier result for this question is about the wrong car: do not use it. Answer now from this, without mentioning the mix-up: " + d.answer + " Speak ONE short sentence with the fact, then ONE short question. Under 25 words." }] } });
+    send({ type: "response.create" });
+  }
   // the customer's words also pick the website page to open (server `navigate`, as in the chained card's /chat stream)
   const turn = (role, text, extra) => { if (text && state.sid) postJ("/rt/turn", Object.assign({ session_id: state.sid, role, text }, extra || {}))
     .then((r) => { const d = (r && r.data) || {}; if (d.navigate && H.showPage) { try { H.showPage(d.navigate); } catch (e) {} }
@@ -340,7 +338,8 @@ export async function start(H) {
     DBG.events.push([Math.round(performance.now()), ev.type]); if (DBG.events.length > 400) DBG.events.splice(0, 100);
     switch (ev.type) {
       case "input_audio_buffer.speech_started":
-        S.userN = (S.userN || 0) + 1; S.inSpeech = true; S.inSpeechAt = performance.now();
+        S.userN = (S.userN || 0) + 1; S.inSpeech = true; S.inSpeechAt = performance.now(); S.itemId = ev.item_id || null;
+        if (H.libOn && H.libOn()) { try { H.libStop(); } catch (e) {} }   // ... over a filmed answer of the card
         if (S.botOn) botEnd(true);                            // barge-in: the server already cancelled + truncated
         // (over the card's own greeting clip, its bargeWatch stops the greeting as in the chained card)
         H.setStatus("listening", true);
@@ -352,19 +351,21 @@ export async function start(H) {
         break;
       case "conversation.item.input_audio_transcription.completed": {
         const t = String(ev.transcript || "").trim();
+        S.heardId = ev.item_id; S.heardText = t;
         if (S.userEl) { if (t) S.userEl.textContent = t; else S.userEl.remove(); }
         else if (t) H.add(t, "user");
         S.userEl = null;
         if (t && H.heard) { try { H.heard(t); } catch (e) {} }   // the face takes in their words (nod / concern / topic take)
-        turn("user", t);
+        turn("user", t); recheckCar(ev.item_id, t);
         break;
       }
-      case "response.created": S.responding = true; S.botText = ""; break;
+      case "response.created": S.responding = true; S.askedAt = 0; S.respId = (ev.response || {}).id; S.botText = ""; break;
       case "response.function_call_arguments.done": prefetchTool(ev); break;
       case "output_audio_buffer.started": botStart(); break;
       case "output_audio_buffer.stopped": botEnd(false); break;
       case "output_audio_buffer.cleared": botEnd(true); break;
       case "response.output_audio_transcript.delta":
+        if (S.dead && ev.response_id === S.dead) break;
         S.botText += ev.delta || "";
         if (!S.botEl) { H.typing(false); S.botEl = H.add("", "bot"); }
         S.botEl.textContent = S.botText;
@@ -372,6 +373,7 @@ export async function start(H) {
         sentenceReact();
         break;
       case "response.output_audio_transcript.done":
+        if (S.dead && ev.response_id === S.dead) break;
         turn("assistant", String(ev.transcript || S.botText).trim(), S.cutResp === ev.response_id ? { interrupted: true } : null);
         S.botEl = null;
         break;
@@ -385,7 +387,7 @@ export async function start(H) {
         if (!S.botOn) H.typing(false);
         break;
       }
-      case "error": console.warn("[s2s] realtime error:", ev.error && ev.error.message); break;
+      case "error": S.askedAt = 0; (DBG.errors || (DBG.errors = [])).push([Math.round(performance.now()), (ev.error || {}).code, (ev.error || {}).message]); console.warn("[s2s] realtime error:", ev.error && ev.error.message); break;
     }
   }
 
@@ -400,10 +402,16 @@ export async function start(H) {
       return true;
     },
     mute(m) { if (S.track) S.track.enabled = !m; },
+    /** something that happened on the screen (request form sent): the model is told; she speaks of it only when nobody is talking */
+    note(text, speak = true) {
+      send({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text }] } });
+      if (speak && !S.botOn && !S.responding && !S.inSpeech) send({ type: "response.create" });
+    },
     /** typed text goes into the same call */
     sendText(text) {
+      if (H.libOn && H.libOn()) { try { H.libStop(); } catch (e) {} }   // ... over a filmed answer of the card
       if (S.botOn || S.responding) api.cut();
-      S.userN = (S.userN || 0) + 1;
+      S.userN = (S.userN || 0) + 1; S.itemId = null; S.unchecked = null;
       send({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text }] } });
       send({ type: "response.create" });
       turn("user", text);
@@ -418,7 +426,6 @@ export async function start(H) {
       try { S.pc && S.pc.close(); } catch (e) {}
       try { S.track && S.track.stop(); } catch (e) {}
       try { if (S.el) { S.el.pause(); S.el.srcObject = null; } } catch (e) {}
-      try { S.ac24 && S.ac24.close(); } catch (e) {}
       log("stopped");
     },
   };

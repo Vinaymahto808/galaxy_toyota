@@ -2173,13 +2173,19 @@ OPENAI_TTS_BUDGET = float(os.getenv("HUMAN_BOT_OPENAI_TTS_BUDGET", "8"))
 TTS1_VOICES = frozenset({"alloy", "ash", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer"})
 OPENAI_VOICES = frozenset({"alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer",
                            "verse", "marin", "cedar"})
-OPENAI_TTS_STYLE = os.getenv("HUMAN_BOT_OPENAI_TTS_STYLE") or (
-    "Voice: a friendly young Indian woman from Delhi NCR, a car-service advisor talking to a customer on a call. "
-    "Language: natural Hinglish - read Roman-script Hindi words with real Hindi pronunciation (gaadi, kitna, "
-    "lagega, bilkul, ji) and English words with a soft Indian English accent; Devanagari is read as Hindi. "
-    "Never sound American or British. Read numbers the Indian way (rupaye, hazaar, lakh); a phone number in two "
-    "groups of five digits. Pace: conversational and relaxed, slight natural pauses at commas, not rushed. Tone: "
-    "light warmth, a natural smile in the voice, like a real person - not a narrator, not an announcer, no over-acting.")
+OPENAI_TTS_STYLE = os.getenv("HUMAN_BOT_OPENAI_TTS_STYLE") or (   # "v4", owner-approved 2026-12-11
+    "Identity: Neha, a real 26-year-old woman from Delhi who works in customer relations at a Toyota showroom. Hindi "
+    "is her mother tongue and she speaks everyday Hinglish naturally. "
+    "Accent: genuine North Indian (Delhi) accent in Hindi and in English. Roman-script Hindi words with native Hindi "
+    "pronunciation (gaadi, keemat, kitna, bilkul, ji, bataiye); Devanagari is read as Hindi; English words in Indian English, said the "
+    "Indian way (service, insurance, test drive). Never American or British intonation. "
+    "Read numbers the Indian way (rupaye, hazaar, lakh); a phone number in two groups of five digits. "
+    "Politeness: very polite, humble and respectful, like a well-mannered Indian girl speaking to an elder or a valued "
+    "customer; soft warmth, gentle and sincere, a light smile in the voice. Never salesy, never excited, never like an "
+    "announcer. "
+    "Naturalness: sound like a real person talking, not reading: relaxed, natural rhythm, small natural breaths, "
+    "slight pitch movement, soft sentence endings, short pauses only where a person would naturally pause. "
+    "Pace: normal everyday conversational speed, a little brisk and fluent, not slow and not dragging.")
 OPENAI_TTS_EMOTION = {
     "neutral": "",
     "warm": "Tone now: warm and welcoming, a gentle smile.",
@@ -2445,8 +2451,8 @@ def _openai_open_race(text: str, voice: str | None, emotion: str, n: int, fmt: s
 # tts_http.py: first byte p50 1298 -> 827 ms first sentence, 941 -> 615 later ones), BUT Chrome's <audio> buffers a
 # streamed WAV ~580 ms before "playing" (MP3: ~15 ms; bench tts_browser.mjs first_chunk_to_playing), so the customer
 # hears it no sooner (sentence -> sound p50 1376 mp3 vs 1469 wav, n=3+3; 1492 vs 1362, n=6+7). Default stays "mp3".
-# The card handles both (embed.html wavFix / wavHead: timeline decode, Anam PCM); the server fixes the sizes and turns
-# a finished WAV back into MP3 for the cache (server/app.py _clip_to_cache).
+# The card handles both (embed.html wavFix / wavHead: timeline decode); the server fixes the sizes and turns a finished
+# WAV back into MP3 for the cache (server/app.py _clip_to_cache).
 OPENAI_TTS_LIVE_FMT = (os.getenv("HUMAN_BOT_OPENAI_TTS_LIVE_FMT") or "mp3").strip().lower()
 _WAV_HDR = 44
 

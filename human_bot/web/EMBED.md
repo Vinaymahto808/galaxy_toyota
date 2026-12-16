@@ -30,6 +30,7 @@ from loading a private-network script (mixed content + Local Network Access).
 | `data-label` | `Chat with <name>` | Accessible label / hover tag of the bubble. |
 | `data-accent` | `#0b2f6b` | Accent colour passed to the card (hex or a plain colour name). |
 | `data-ring` | `#2f8bff` | Colour of the bubble's ring. |
+| `data-face` | `v2` | Full 2D face reactions and lip-sync; set to `v1` for the legacy face. The host page can also use `?face=v1`. |
 | `data-bubble-video` | on | `off` keeps the still photo in the bubble (no looping clip). |
 | `data-clips` | `neha` | Reaction-clip set the card plays. |
 | `data-navigate` | on | `off`: Neha never opens pages of the site. |

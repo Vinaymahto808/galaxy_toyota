@@ -213,20 +213,21 @@ minute on the D-ID account; the KB, persona and widget are unchanged.
 
 ## Live avatar: Simli (audio-driven)
 
-Simli is currently disabled for the local bot; `HUMAN_BOT_AVATAR_PROVIDER=puppet` keeps the
-existing Neha avatar visible. The local avatar already reacts to sentence emotion, customer
-situation, and persona gestures. These cues are rule-based and configurable, not newly trained
-model weights.
+Simli is an optional live avatar provider. Enable it for the local Galaxy Toyota widget with
+`SIMLI_API_KEY`, `HUMAN_BOT_AVATAR_PROVIDER=simli`, and `HUMAN_BOT_WIDGET_CLIPS=did` in the
+ignored project `.env`. The widget keeps the local Neha puppet as a fallback if the live stream
+cannot start. The `face=v2` guard permits only this server-selected live provider; it still rejects
+client-selected face IDs and arbitrary clip sets.
 
 The existing server TTS audio is decoded and resampled to mono PCM16 at 16 kHz, then sent to Simli.
 The browser uses the dedicated `SimliAvatar` component and npm `simli-client`; the Python server
 invokes the package's `generateSimliSessionToken` helper, keeping `SIMLI_API_KEY` server-side.
 
-To opt into Simli later, set `SIMLI_API_KEY` in the ignored `voice_clone/.env` file and configure
-`HUMAN_BOT_AVATAR_PROVIDER=simli`. `SIMLI_FACE_ID` defaults to the playground face
+`SIMLI_FACE_ID` defaults to the playground face
 `14c60d62-6ebf-424d-b626-1f4f91c33b04`; `SIMLI_BACKGROUND_ID` defaults to
 `31d73743-e3a8-4db6-b565-23f03c6aa788`. The token request uses a 768x768 stream,
-the configured camera/background, a 300-second idle timeout, and a 3600-second maximum session.
+the configured camera/background, and a 1200-second maximum session. Simli usage may be billed
+per streamed minute; ending the card stops the live session.
 
 Build the browser bundle after installing the npm dependencies:
 

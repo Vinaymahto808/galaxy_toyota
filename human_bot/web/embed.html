@@ -63,7 +63,7 @@
      the uncovered strip at the top is the stage's warm backdrop, the same tone as the photo's. */
   :root { --headroom:calc(var(--hdr) + 14px); }
   .stage .sway { translate:0 var(--headroom); }
-  body.mini, .stage.live.anam { --headroom:0px; }
+  body.mini { --headroom:0px; }
   .stage .breathe { animation:breathe 4.6s ease-in-out infinite; transform-origin:50% 70%; }
   /* --px/--py/--roll: the rigid head pose (POSE in the script); --nod/--tilt: the voice-driven nod; --yaw: a real
      head turn (rotateY in a soft perspective, <= ~2 deg) */
@@ -91,16 +91,6 @@
     inset:50% auto auto 50%; width:min(100%,100vh); height:auto; max-height:100%; aspect-ratio:1 / 1;
     object-fit:contain; object-position:center; transform:translate(-50%,-50%);
   }
-  /* Anam TEST (2026-12-03 owner "9:16 jaise Neha"): Anam only streams 3:2 (cara-4: 1152x768 is the only size). The
-     portrait card is filled with the frame's full height, centred on her face (x 51%): the least zoom that covers a
-     9:16 card (432x768 source px, face ~68% of the card width, eyes at ~34% height). Any more zoom only softens it.
-     The SDK stream carries no visible Anam badge (checked on a native frame); the card shows the credit (#anam-badge). */
-  .stage.live.anam video.live { inset:0; width:100%; height:100%; max-height:none; aspect-ratio:auto;
-    object-fit:cover; object-position:51% 50%; transform:none; }
-  /* connecting: the stream's <video> must be rendered (no frame callback under display:none), 2 px and see-through */
-  .stage.anamwait video.live { display:block !important; opacity:0.01; width:2px; height:2px; inset:auto 0 0 auto; transform:none; pointer-events:none; }
-  .stage #anam-badge { display:block; position:absolute; left:12px; top:58px; z-index:3; pointer-events:none;
-    font:500 10px/1.2 system-ui, sans-serif; color:rgba(255,255,255,.85); background:rgba(0,0,0,.35); padding:2px 6px; border-radius:6px; }
   .stage.puppet video { display:none; }
   /* reaction videos (2026-11-26 owner: "har reaction ka 10-15 s video, koi third-party nahi"): LivePortrait renders of the
      same portrait (tran_moment/liveportrait/scripts/lp_clips.py), laid exactly over the puppet canvas (same box, fit and
@@ -184,7 +174,12 @@
   @keyframes sway { 0%,100%{transform:translate(-0.6%,0) rotate(-0.35deg)} 50%{transform:translate(0.6%,0.3%) rotate(0.35deg)} }
   @keyframes breathe { 0%,100%{transform:scale(1) translateY(0)} 50%{transform:scale(1.014) translateY(-0.25%)} }
   @keyframes m3BodyIdle { 0%,100%{transform:scale(1.06) translateY(0)} 50%{transform:scale(1.06) translateY(-0.22%)} }
-  @keyframes m3BodyTalk { 0%,100%{transform:scale(1.06) rotate(-0.4deg)} 50%{transform:scale(1.06) translateY(-0.55%) rotate(0.4deg)} }
+  @keyframes m3BodyTalk {
+    0%,100%{transform:scale(1.06) translate(0,0) rotate(0deg)}
+    24%{transform:scale(1.064) translate(-0.55%,-0.12%) rotate(-0.45deg)}
+    50%{transform:scale(1.066) translate(0.18%,-0.38%) rotate(0.16deg)}
+    76%{transform:scale(1.062) translate(0.62%,-0.08%) rotate(0.5deg)}
+  }
   @media (prefers-reduced-motion: reduce) { .stage .sway, .stage .breathe, .stage .gest, .stage .bodyplate { animation:none !important; } .stage .nod { transform:none; } }
   .stage:after { content:""; position:absolute; left:0; right:0; bottom:0; height:46%; background:linear-gradient(180deg, rgba(6,12,20,0), rgba(6,12,20,.82)); pointer-events:none; }
   .chips { position:absolute; left:10px; top:46px; z-index:2; display:flex; gap:6px; }
@@ -705,50 +700,51 @@
    the 1.5 MB lip atlas then took the bandwidth from the rest of this page and the greeting clip (greeting ~0.5 s
    later, measured); puppetInit starts them as soon as this page has arrived. Nothing here draws or plays. */
 (() => {
-  // Anam TEST (2026-12-02): ?avatar=anam is the live-face switch, not a look. It becomes ?live=anam before anything
-  // reads ?avatar=, so the 2D face under (and after) the Anam stream is exactly the default one.
-  try { const u = new URL(location.href); if (u.searchParams.get("avatar") === "anam") { u.searchParams.delete("avatar"); u.searchParams.set("live", "anam"); history.replaceState(history.state, "", u); } } catch (e) {}
-  // 2026-12-05 owner "Anam ko hi main avatar banao": the server's default live face (HUMAN_BOT_LIVE_DEFAULT=anam) becomes
-  // ?live=anam unless the page asks otherwise (?live=off, or ?live=<other>); if Anam can't start, the 2D card stays.
   // the server's default face (HUMAN_BOT_AVATAR_DEFAULT, e.g. "th"): what the site bubble opens unless the page says ?avatar=
   try { const AD = /*AVATAR_DEFAULT*/""; const u = new URL(location.href);
         if (AD && !u.searchParams.has("avatar")) { u.searchParams.set("avatar", AD); history.replaceState(history.state, "", u); } } catch (e) {}
-  // TalkingHead TEST (2026-12-07): ?avatar=th is a face of its own, so the live (Anam) face is off for it
+  // TalkingHead TEST (2026-12-07): ?avatar=th is a face of its own, separate from the live face
   try { const u = new URL(location.href); if (["th", "lam"].includes(u.searchParams.get("avatar")) && !u.searchParams.has("live")) { u.searchParams.set("live", "off"); history.replaceState(history.state, "", u); } } catch (e) {}
-  try { const LD = /*LIVE_DEFAULT*/""; const u = new URL(location.href);
-        if (LD && !u.searchParams.has("live")) { u.searchParams.set("live", LD); history.replaceState(history.state, "", u); } } catch (e) {}
   // 2026-12-08 speech-to-speech (web/s2s.js): the server's default HUMAN_BOT_S2S=1 becomes ?s2s=1 (?s2s=0 opts out)
   try { const SD = /*S2S_DEFAULT*/""; const u = new URL(location.href);
         if (SD && !u.searchParams.has("s2s")) { u.searchParams.set("s2s", SD); history.replaceState(history.state, "", u); } } catch (e) {}
-  // ?face=v2 (2026-12-09, TEST, default off): the in-browser face only, and only the audited Galaxy Toyota assets (the
-  // lp puppet + the neha_lp moving takes, all black TOYOTA shirt). Face selectors that could load anything else (3D /
-  // TalkingHead / LAM models, other clip sets, the third-party live faces) are dropped from the URL before anything reads it.
+  // ?face=v2: the in-browser face uses audited Galaxy Toyota assets. Keep "did" only as the server-selected live
+  // provider (Simli/D-ID); arbitrary clip sets and client-selected 3D/LAM faces are still dropped.
   try { const u = new URL(location.href), s = u.searchParams;
         if (s.get("face") === "v2") { let ch = false;
           if ((s.get("avatar") || "lp") !== "lp") { s.delete("avatar"); ch = true; }
-          if ((s.get("clips") || "neha") !== "neha") { s.delete("clips"); ch = true; }
+          const clips = s.get("clips") || "neha";
+          if (clips !== "neha" && clips !== "did") { s.delete("clips"); ch = true; }
           for (const k of ["thavatar", "tbclip"]) if (s.has(k)) { s.delete(k); ch = true; }
           if (s.get("live") !== "off") { s.set("live", "off"); ch = true; }
           if (ch) history.replaceState(history.state, "", u); } } catch (e) {}
   const q = new URLSearchParams(location.search), P = (window.__HHPRE = { j: {} });
+  // 2026-12-12 the split card (split_ui.css / split_ui.js): server default HUMAN_BOT_UI=split, ?ui=split / ?ui=classic.
+  // .splita: her clips will carry alpha here (same test as M3_ALPHA below), so the showroom stands behind her
+  const SPLIT = (q.get("ui") || /*UI_DEFAULT*/"") === "split" && !["th", "lam", "3d"].includes(q.get("avatar"));
+  if (SPLIT) {
+    const cl = document.documentElement.classList; cl.add("split");
+    try {
+      const ua = navigator.userAgent, ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const safari = /AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg\/|Firefox/.test(ua);
+      if (q.get("alpha") !== "0" && !ios && !safari && document.createElement("video").canPlayType('video/webm; codecs="vp09.00.10.08"')) cl.add("splita");
+      for (const f of ["base_alpha", "body_half"]) {   // her still and the shoulders arrive together
+        const l = document.createElement("link"); l.rel = "preload"; l.as = "image"; l.href = "/avatar_puppet/" + f + ".webp";
+        if (f === "body_half" || cl.contains("splita")) document.head.appendChild(l);
+      }
+    } catch (e) {}
+  }
   // half body (see the html.bhalf CSS): decided here, before the body is parsed, so the first paint already has the
   // final framing (no jump); the plate's per-frame shift track starts loading now
   try {
     const bq = q.get("body") || document.documentElement.dataset.body || /*BODY_DEFAULT*/"";
-    if (bq === "half" && q.get("live") !== "anam") {
+    if (SPLIT || bq === "half") {
       document.documentElement.classList.add("bhalf");
       const to = parseFloat(q.get("bodyto"));
       if (to >= 852 && to <= 1425) document.documentElement.style.setProperty("--bodyto", String(to));
       if (q.get("bodyfollow") !== "0") P.bodyTrack = fetch("/avatar_puppet/body_track_lp.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
     }
   } catch (e) {}
-  // Anam TEST (2026-12-03 owner "it takes time"): the session token and the SDK bundle start here, while the long main
-  // script is still downloading; liveInit takes P.anam (one token per page load, the first liveInit only)
-  if (q.get("live") === "anam") try {
-    const l = document.createElement("link"); l.rel = "modulepreload"; l.href = "./anam-avatar.bundle.js"; document.head.appendChild(l);
-    P.anam = fetch("/avatar/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ provider: "anam" }) })
-      .then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) })).catch(() => null);
-  } catch (e) { P.anam = null; }
   try {
     const activated = !(navigator.userActivation && !navigator.userActivation.hasBeenActive);
     if (q.get("autostart") === "1" && activated) {
@@ -781,6 +777,7 @@
   ["mouths" + sfx + ".json", "face.json", "reactions" + sfx + ".json", "expressions" + sfx + ".json"].forEach(get);
 })();
 </script>
+<link rel="stylesheet" href="/split_ui.css">  <!-- only html.split -->
 <link rel="stylesheet" href="/learned_gestures.css">  <!-- gesture curves learned from footage (tran_moment/motion/export_css.py); overrides the hand-written g-* keyframes above -->
 </head>
 <body class="pre loading">
@@ -793,7 +790,7 @@
     <img class="poster" id="poster" alt="" aria-hidden="true" src="/avatar.jpg">
     <script>/* half body: the first still is the portrait on its own cream backdrop (base.webp = every clip's frame 0), not the
        /avatar.jpg cut-out on black, whose black corners would show inside the body plate until the first clip frame */
-      if (document.documentElement.classList.contains("bhalf")) document.getElementById("poster").src = "/avatar_puppet/base.webp";</script>
+      if (document.documentElement.classList.contains("bhalf")) document.getElementById("poster").src = document.documentElement.classList.contains("splita") ? "/avatar_puppet/base_alpha.webp" : "/avatar_puppet/base.webp";</script>
     <video id="idle"muted loop playsinline preload="auto" aria-hidden="true"></video>
     <video id="idle2" muted loop playsinline preload="auto" aria-hidden="true"></video>
     <canvas id="puppet" class="puppet" aria-hidden="true"></canvas>
@@ -835,7 +832,7 @@
 <div class="ear" id="ear" role="status" aria-live="polite"><span class="edot"></span><span class="elbl" id="earlbl">Neha sun rahi hai — boliye</span><span class="ebars" id="earbars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
 
 <div class="start" id="start">
-  <p id="pitch">Talk to a real sales consultant on video. Ask about price, offers or a test drive.</p>
+  <p id="pitch">Neha se video par baat kijiye: gaadi ki price, offers, service ya test drive.</p>
   <button id="go">Start conversation</button>
 </div>
 
@@ -882,6 +879,10 @@
   </button>
 </div>
 
+<script src="/split_ui.js"></script>
+<script src="/split_hg.js"></script>
+<script src="/split_expr.js"></script>
+<script src="/popup.js" defer></script>  <!-- request forms beside the card (2026-12-16) -->
 <script>
 /* 2026-12-01 owner ("show her immediately"): the card's script runs right AFTER the first paint (rAF, then a task),
    so the inlined still (#poster) is on screen before ~260 KB of script is compiled and started (it held the first paint
@@ -934,6 +935,7 @@ requestAnimationFrame(() => setTimeout(() => {
   const S2SX = { want: q.get("s2s") === "1" && !TH.want,   /* 2026-12-08 owner: S2S on the LAM card (4002) too */ on: false, p: null, api: null, failed: false };
   const log = $("log");
 
+  const SPLIT_UI = document.documentElement.classList.contains("split");
   function add(text, cls = "bot") {
     const d = document.createElement("div");
     d.className = "msg " + cls;
@@ -943,7 +945,8 @@ requestAnimationFrame(() => setTimeout(() => {
     // captions are a live subtitle, not a chat history: keep the last exchange only (the full
     // conversation is recorded server-side), so bubbles never climb up over her face
     const msgs = [...log.querySelectorAll(".msg")];
-    for (const old of msgs.slice(0, Math.max(0, msgs.length - 3))) old.remove();
+    // the split card has room for the conversation under the video: it keeps (and scrolls) the history
+    for (const old of msgs.slice(0, Math.max(0, msgs.length - (SPLIT_UI ? 200 : 3)))) old.remove();
     log.scrollTop = 1e9;
     fitCaption();
     return d;
@@ -953,6 +956,7 @@ requestAnimationFrame(() => setTimeout(() => {
      canvas' object-fit:cover, 15 % position and 1.06 scale) plus a margin for the head motion; the newest lines show,
      the oldest fade out at the top as before. */
   function fitCaption() {
+    if (SPLIT_UI) return;   // captions are not over her face there
     try {
       const cv = PUP.cvs, chin = PUP.on && pt("chin");
       if (!chin || !cv.clientWidth) { log.style.maxHeight = ""; return; }
@@ -1041,6 +1045,7 @@ requestAnimationFrame(() => setTimeout(() => {
     // gain before the analyser: barge-in ducks her voice (and the lips follow what is actually heard)
     const g = ac.createGain(); g.gain.value = 1;
     src.connect(g); g.connect(an); an.connect(ac.destination);
+    try { const v2 = ac.createAnalyser(); v2.fftSize = 1024; src.connect(v2); window.__hhVoiceEl = v2; } catch (e) {}   // split_hg.js: her lips from the same net as the realtime voice
     SPK.an = an; SPK.gain = g; SPK.buf = new Uint8Array(an.frequencyBinCount); SPK.tbuf = new Float32Array(an.fftSize);
     return an;
   }
@@ -1169,9 +1174,9 @@ requestAnimationFrame(() => setTimeout(() => {
      No model, no GPU, no real person. A talking-head renderer can replace it later (clip sets). */
   const PUP = { on: false, cvs: $("puppet"), ctx: null, base: null, mouths: {}, cfg: null, pts: null, mouth: "X.png",
                 blinkT: 0, open: 0, width: 0, skin: ["#c99a7a", "#c99a7a"], fake: 0 };
-  /* ?face=v2 (2026-12-09, TEST, default OFF: without the flag nothing below runs and the card is unchanged). See the
-     "face v2" block after addStep for what it drives. set: which mouth set loaded (path_b_v2 | path_b). */
-  const FV2 = { on: q.get("face") === "v2", set: null, maskImg: null, text: "", toks: [], ptr: 0, rate: 13, deva: false,
+  /* 2.5D face/head rig: default on for the red LivePortrait avatar; ?face=off restores the prior face path.
+     ?face=v2 forces it on for other avatar modes. set: which mouth set loaded (path_b_v2 | path_b). */
+  const FV2 = { on: q.get("face") === "v2" || (!q.has("face") && (q.get("avatar") || "lp") === "lp"), set: null, maskImg: null, text: "", toks: [], ptr: 0, rate: 13, deva: false,
                 vis: "X.png", visAt: 0, quiet: 0, lastT: 0, pk: 0, open: 0, wEma: 0, wPhrase: 0, wN: 0,
                 brow: 0, browT: 0, browUntil: 0, browAt: 0, hearNodAt: 0, wasHear: false, think: false, thinkUntil: 0,
                 prevAmp: 0, wasSp: false, events: [] };
@@ -1245,13 +1250,18 @@ requestAnimationFrame(() => setTimeout(() => {
     // 2026-12-01 load order: with the moving face on, the 3.2 MB atlas waits until her first clip is in (at most 4 s):
     // on 4G it took the bandwidth from that clip's first bytes (first motion ~0.8 s after the script started). The
     // lips are only needed once she speaks; the clip queue (m3Prefetch) waits for the atlas in turn.
-    const m3First = () => new Promise((r) => { const t0 = performance.now(); const w = () => (!M3.want || (M3.on && M3.els[0]?.networkState !== 2) || performance.now() - t0 > 4000 ? r() : setTimeout(w, 50)); w(); });
-    const atlasP = hasGrid ? (FV2.lips ? Promise.resolve(null) : m3First().then(() => load(cfg.grid.file, true, MP))) : null;   // v2 lips: no lp atlas
+    // 2026-12-13: on a slow public link the HeyGen card covers these lips: her greeting take first, then a light atlas
+    const HGC = (() => { const h = document.documentElement.classList; return h.contains("split") && h.contains("splita") && q.get("hg") !== "0" && !/^(localhost|127\.)/.test(location.hostname); })();
+    const m3First = () => new Promise((r) => { const t0 = performance.now(); const w = () => (HGC && performance.now() - t0 < 15000 && !(window.__hhHG && __hhHG.L && __hhHG.L.got.greet) ? setTimeout(w, 100) : !M3.want || (M3.on && M3.els[0]?.networkState !== 2) || performance.now() - t0 > 4000 ? r() : setTimeout(w, 50)); w(); });
+    const atlasP = hasGrid ? (FV2.lips ? Promise.resolve(null) : m3First().then(() => load(HGC ? cfg.grid.file.replace(/\.jpg$/, "_lite.jpg") : cfg.grid.file, !HGC, MP).catch(() => load(cfg.grid.file, true, MP)))) : null;   // v2 lips: no lp atlas
     if (atlasP) atlasP.catch(() => {});
-    const baseP = loadW("base.png", true), smileP = loadW("smile.png").catch(() => null);
+    const HGC0 = HGC;   // the covered face needs no smile / blink / gaze pictures over a slow link
+    // 2026-12-15: base.png carries its own cream backdrop. On the showroom card (.splita) the still under / between her takes is
+    // the cut-out, else a cream box stood behind her head whenever no take covered it (loading, a failed clip, after a call)
+    const baseP = document.documentElement.classList.contains("splita") ? load("base_alpha.webp", true).catch(() => loadW("base.png", true)) : loadW("base.png", true), smileP = HGC0 ? Promise.resolve(null) : loadW("smile.png").catch(() => null);
     PUP.layers = {};
     const layersP = !rx?.layers ? Promise.resolve() : Promise.all(Object.entries(rx.layers).filter(([, l]) => l.kind !== "pose").map(async ([name, l]) => {
-      if (name === "smile") return;
+      if (name === "smile" || HGC) return;
       try { PUP.layers[name] = await load(l.file.replace(/^.*\//, "")); } catch (e) { /* layer missing: skipped */ }
     }));
     try {
@@ -1332,7 +1342,7 @@ requestAnimationFrame(() => setTimeout(() => {
           await exprGate();
           try {
             if (l.frames?.length) {
-              const frames = await Promise.all(l.frames.map(load));
+              const frames = await Promise.all(l.frames.map((f) => load(f)));
               PUP.expr[name] = { frames, box: l.box || [0, 0, PUP.cvs.width, PUP.cvs.height], region: l.region };
             } else {
               PUP.expr[name] = { frames: [await load(l.file)], box: [0, 0, PUP.cvs.width, PUP.cvs.height], region: l.region };
@@ -1831,9 +1841,9 @@ requestAnimationFrame(() => setTimeout(() => {
   }
   const FV2API = { text: fv2Text, start: fv2Start, end: fv2End, emotion: fv2Emotion };
   if (FV2.on) window.__hhFV2API = Object.assign({ live: fv2Live, sentence: fv2Sentence, brow: fv2Brow, tokens: fv2Tokens }, FV2API);   // dev/test
-  /* ---------------- face v2 speaking motion (?face=v2 only, 2026-12-09 "anamlike"; ?fv2anim=0: off) ----------------
-     Owner after the first v2 test: "awkward, the head / body reaction is not there like Anam". Diagnosis (bench run
-     anamlike/v2_before): the head motion was the pre-baked take's (a 4.5-6.5 s LivePortrait pattern played whatever she
+  /* ---------------- 2.5D face speaking motion (LivePortrait default; ?face=off / ?fv2anim=0: off) ----------------
+     Owner after the first v2 test: the head / body reaction was not there. Diagnosis (bench run
+     v2_before): the head motion was the pre-baked take's (a 4.5-6.5 s LivePortrait pattern played whatever she
      says: head speed 0.68 px/frame speaking vs 0.60 idle, 68 % of speaking frames still, 12 takes cut in per minute),
      and the ADD layer moved the whole card rigidly (shirt + logo slid 1:1 with every nod).
      Now: one WebGL canvas (fv2w) draws the face through a smooth displacement mesh, in photo px (640 x 852):
@@ -1862,7 +1872,7 @@ requestAnimationFrame(() => setTimeout(() => {
   const FW = { on: FV2.on && q.get("fv2anim") !== "0" && !POSE.reduce, active: false, dead: false, gl: null, cv: null, t: 0, photoMode: q.get("fv2base") !== "take",
                els: [], geoAt: 0, W: 0, H: 0, texEl: null, texN: -1, texName: "", wts: null, cssKey: {}, cur: null,
                m: { y: 0, p: 0, r: 0, vy: 0, vp: 0, vr: 0, yT: 0, pT: 0, rT: 0, env: 0, envL: 0, slow: 0, pk: 0.3,
-                    quiet: 0, inPh: false, peDone: true, onAt: 0, nodAt: 0, pulses: [], bfx: 0, bfy: 0, bph: Math.random() * 6, phAt: 0,
+                    quiet: 0, inPh: false, peDone: true, onAt: 0, nodAt: 0, nextTurnAt: 0, pulses: [], bfx: 0, bfy: 0, bph: Math.random() * 6, phAt: 0,
                     idleAt: 0, react: null, key: false, side: Math.random() < 0.5 ? -1 : 1, wasSp: false, wasHear: false, hearSide: 1 } };
   window.__hhFW = FW;   // dev/test handle
   const FW_PIV = [318, 400, -110], FW_PC = [320, 300], FW_D = 650, FW_HIP = [320, 1150], FW_BODYP = [320, 720];
@@ -1870,16 +1880,16 @@ requestAnimationFrame(() => setTimeout(() => {
   // on stressed words, an occasional slow turn. Yaw <= 2.5 deg, roll <= 1.2 deg, slow critically damped springs, a new
   // turn on only some phrases, no forward / back lean (the old lean state is gone)
   const FW_REACT = {
-    // mouthfix 2026-12-10 (owner: "no body / speaking reaction like Anam"): back up to a conversational level, between
+    // mouthfix 2026-12-10 (owner: "no body / speaking reaction"): back up to a conversational level, between
     // the first v2 (too busy) and v2polish (too still)
-    plain:   { yaw: [1.3, 3.2], roll: [0.6, 1.4], pitch: 0, nod: 1.8, sway: 1.0, slow: 1.05 },
-    explain: { yaw: [1.6, 3.6], roll: [0.7, 1.5], pitch: 0, nod: 1.8, sway: 1.2, slow: 1.0 },
-    question:{ yaw: [0.8, 2.4], roll: [1.3, 2.3], pitch: -0.8, nod: 1.6, sway: 0.9, slow: 1.05 },
-    enth:    { yaw: [1.3, 3.2], roll: [0.7, 1.5], pitch: -0.6, nod: 2.2, sway: 1.2, slow: 1.2, bounce: 1 },
-    sorry:   { yaw: [0.4, 1.4], roll: [0.8, 1.6], pitch: 1.4, nod: 0.9, sway: 0.5, slow: 0.75 },
-    key:     { yaw: [0.4, 1.8], roll: [0.5, 1.3], pitch: 0, nod: 2.2, sway: 0.8, slow: 1.05 },
+    plain:   { yaw: [5.0, 7.5], roll: [1.0, 2.1], pitch: 0, nod: 2.4, sway: 1.8, slow: 1.05 },
+    explain: { yaw: [5.2, 7.8], roll: [1.0, 2.2], pitch: 0, nod: 2.4, sway: 2.0, slow: 1.0 },
+    question:{ yaw: [4.8, 7.0], roll: [1.8, 2.8], pitch: -0.8, nod: 2.3, sway: 1.7, slow: 1.05 },
+    enth:    { yaw: [5.0, 7.5], roll: [1.2, 2.3], pitch: -0.6, nod: 2.8, sway: 2.0, slow: 1.2, bounce: 1 },
+    sorry:   { yaw: [1.4, 2.8], roll: [1.0, 2.2], pitch: 1.4, nod: 1.4, sway: 0.8, slow: 0.75 },
+    key:     { yaw: [4.5, 6.8], roll: [0.9, 1.9], pitch: 0, nod: 2.5, sway: 1.5, slow: 1.05 },
   };
-  const FW_LIM = { yaw: 4.5, roll: 2.4, pitch: 2.8 };
+  const FW_LIM = { yaw: 9.0, roll: 3.2, pitch: 2.8 };
   // layered sines with incommensurate, per-axis jittered frequencies: smooth and never a visible loop
   function fwNoise() {
     const f = [0.067, 0.121, 0.213, 0.347].map((x) => x * (0.85 + 0.3 * Math.random())), ph = f.map(() => Math.random() * 6.283), a = [1, 0.6, 0.35, 0.2];
@@ -1929,11 +1939,11 @@ requestAnimationFrame(() => setTimeout(() => {
     const M = FW.m, R = M.react || FW_REACT.plain, r = Math.random;
     if (!sentence && now - M.phAt < 1700) return;              // v2polish: a turn at most every 2.5 s
     // v2polish: most phrases keep the pose (presenters hold still); some drift a little, a few take a slow turn
-    if (!sentence && r() < 0.3) return;
+    if (!sentence && r() < 0.15) return;
     M.phAt = now;
-    M.side = r() < 0.6 ? -M.side : M.side;
+    M.side = r() < 0.8 ? -M.side : M.side;
     let mag = R.yaw[0] + r() * (R.yaw[1] - R.yaw[0]);
-    if (M.key && r() < 0.7) mag = r() * 0.4;                    // key info: back to the camera
+    if (M.key && r() < 0.7) mag = Math.max(2.0, mag * 0.72);                    // key info: back to the camera
     else if (r() < 0.3) mag *= 0.3;                             // now and then a phrase straight at the customer
     M.yT = M.side * mag;
     const rs = r() < 0.65 ? M.side : -M.side;                   // mostly tilts toward the turn
@@ -1946,8 +1956,10 @@ requestAnimationFrame(() => setTimeout(() => {
   function fwModel(now, dt) {
     const M = FW.m, ds = dt / 1000, t = now / 1000, r = Math.random;
     const sp = speakingNow(), hear = !!FV2.hearAt && now - FV2.hearAt < 700, think = !!FV2.think && !sp;
-    // her loudness, 60 ms ahead on the clip's own timeline (the head leads the voice a little, as people do)
-    let amp = sp ? POSE.amp || 0 : 0;
+    // Loudness normally comes from the live S2S analyser. Keep a gentle speech-state floor as a fallback:
+    // some browser/device audio graphs report near-zero RMS even while the transcript and lips are active.
+    // Without it the head's turn scheduler never passes its voice gate, leaving a speaking face almost still.
+    let amp = sp ? Math.max(POSE.amp || 0, FV2.open || 0, PUP.open || 0, 0.18) : 0;
     try {
       const a = SPK.el, tl = sp && a && !a.paused && TL_ON ? TL.get(a.src) : null;
       if (tl && tl.m) { const ac = SPK.an && SPK.an.context; amp = Math.max(amp, Math.min(1, 0.85 * tlAmpAt(tl, a.currentTime - (ac ? (ac.outputLatency || ac.baseLatency || 0) : 0) + 0.06))); }
@@ -1958,7 +1970,7 @@ requestAnimationFrame(() => setTimeout(() => {
     const rise = M.env - M.envL; M.envL += (M.env - M.envL) * (1 - Math.exp(-dt / 70));
     const R = M.react || FW_REACT.plain;
     if (sp) {
-      if (!M.wasSp) { M.idleAt = 0; if (!M.react) fwReact("", ""); }
+      if (!M.wasSp) { M.idleAt = 0; M.nextTurnAt = now + 850; if (!M.react) fwReact("", ""); }
       if (amp < 0.05) {
         M.quiet += dt;
         if (M.quiet > 200 && !M.peDone) {                       // a phrase ends: the turn is held through the pause, sometimes a small nod
@@ -1966,6 +1978,13 @@ requestAnimationFrame(() => setTimeout(() => {
           if (now - M.nodAt > 700 && r() < 0.3) { M.nodAt = now; fwPulse("p", 0.45 * R.nod, 620); }
         }
       } else {
+        if (M.env > 0.10 && now >= M.nextTurnAt) {
+          M.side = -M.side;
+          const mag = R.yaw[0] + r() * (R.yaw[1] - R.yaw[0]);
+          M.yT = M.side * mag;
+          M.rT = M.side * (R.roll[0] + r() * (R.roll[1] - R.roll[0]));
+          M.nextTurnAt = now + 1650 + r() * 350;
+        }
         if (M.quiet > 200 && M.inPh) fwPhrase(now, false);
         M.quiet = 0; M.inPh = true; M.peDone = false;
         // a syllable onset; the stressed ones (loud against the recent peak) nod
@@ -2000,9 +2019,9 @@ requestAnimationFrame(() => setTimeout(() => {
     // and out), so a new phrase never starts with a pose jump
     const spr = (x, v, T, hz) => { const om = 2 * Math.PI * hz; v += (om * om * (T - x) - 2 * om * v) * ds; return [x + v * ds, v]; };
     const k = sp ? R.slow : 0.8;
-    [M.y, M.vy] = spr(M.y, M.vy, M.yT, 0.4 * k);
-    [M.p, M.vp] = spr(M.p, M.vp, M.pT, 0.4 * k);
-    [M.r, M.vr] = spr(M.r, M.vr, M.rT, 0.36 * k);
+    [M.y, M.vy] = spr(M.y, M.vy, M.yT, 0.52 * k);
+    [M.p, M.vp] = spr(M.p, M.vp, M.pT, 0.48 * k);
+    [M.r, M.vr] = spr(M.r, M.vr, M.rT, 0.48 * k);
     // pulses (raised cosine: zero speed at both ends)
     const pul = { p: 0, r: 0, y: 0, by: 0 };
     M.pulses = M.pulses.filter(([t0, , , d]) => now - t0 < d);
@@ -2616,7 +2635,7 @@ void main() {
       const to = rowWant && !rowCut ? Math.min(LIP.to, 0.08) : LIP.to;
       // (r2: the live S2S voice has no look-ahead, LIP.o trailed it ~80 ms: a 1.5x stiffer jaw there, PUP.liveQ = S2S)
       // ?face=v2: closing into a pause / rest (target <= 0) on a stiffer spring (10-90 % ~45 ms instead of ~84 ms)
-      const x0 = LIP.o - to, v0 = LIP.v || 0, wn = (x0 < 0 ? LIP_W_UP : FV2.on && to <= 0 ? 75 * LIP_JAWK : LIP_W_DN) * (PUP.liveQ ? 1.5 : 1), t = Math.min(dtF, 50) / 1000, e = Math.exp(-wn * t), c = v0 + wn * x0;
+      const x0 = LIP.o - to, v0 = LIP.v || 0, wn = (x0 < 0 ? LIP_W_UP : FV2.on && to <= 0 ? 75 * LIP_JAWK : LIP_W_DN) * (PUP.liveQ ? (FV2.on ? 1.5 : 1.05) : 1), t = Math.min(dtF, 50) / 1000, e = Math.exp(-wn * t), c = v0 + wn * x0;
       LIP.o = to + (x0 + c * t) * e; LIP.v = (v0 - wn * c * t) * e;
       if (Math.abs(LIP.o - to) < 1e-4 && Math.abs(LIP.v) < 1e-3) { LIP.o = to; LIP.v = 0; }   // settled
     } else { LIP.o += (LIP.to - LIP.o) * ease(LIP.to > LIP.o ? 30 : 50); LIP.v = 0; }   // was 45 / 70: a ~90 ms viseme ended before the lips got there
@@ -2969,6 +2988,21 @@ void main() {
   // photo-space brow / smile patches over the moving takes (see puppetDraw): off, ?patches=1 for A/B only
   const M3_PATCHES = q.get("patches") === "1";
   const m3Clip = (n) => M3.man?.clips?.[n];
+  /* 2026-12-15 owner "it takes time to load": on the showroom card the HeyGen takes (split_hg.js) cover these older ones, yet two
+     of them (~1.6 MB) were loaded at every open. They now load only when nothing covers her: the calm take failed, did not come
+     within 10 s, or has been off the screen for 1.5 s (the small bubble, a failed clip). Every other card: at once, as before. */
+  const m3Uncovered = () => new Promise((res) => {
+    const h = document.documentElement.classList;
+    if (!h.contains("split") || !h.contains("splita") || q.get("hg") === "0") return res();
+    let since = performance.now(), seen = false;
+    const w = () => {
+      const now = performance.now(), s = $("stage").classList, hg = window.__hhHG;
+      if (s.contains("hgon")) { seen = true; since = now; } else if (s.contains("live") || document.hidden) since = now;
+      if (hg?.bad?.idle || now - since > (seen ? 1500 : 10000)) return res();
+      setTimeout(w, 150);
+    };
+    w();
+  });
   async function m3Init() {
     if (!M3.want || M3.man || M3.starting) return;
     M3.starting = true;
@@ -3008,6 +3042,7 @@ void main() {
     // plays + an idle slot: phone 4G probe 2026-12-01, the greeting started before any cell was ready and the atlas
     // fallback decoded 8.5 MP on the main thread (0.75 s long task as her first word began)
     setTimeout(m3WarmCells, 0);
+    await m3Uncovered();
     const first = m3Pick("idle");
     if (!first) { M3.want = false; return; }
     await m3Load(M3.els[0], first);
@@ -3031,6 +3066,8 @@ void main() {
      is wanted late starts from disk instead of the network and the end-of-clip hold stays near zero; then the used lip
      cells are sliced off the main thread */
   function m3Prefetch() {
+    // 2026-12-13: the HeyGen card (split_hg.js) covers these takes; their ~15 MB took the slow line from her voice. Loaded on demand only.
+    { const h = document.documentElement.classList; if (h.contains("split") && h.contains("splita") && q.get("hg") !== "0") { M3.cached.add(M3.name); return; } }
     const idle = (f) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 2000 }) : setTimeout(f, 300));
     // order: the greeting take (talk_w) first, then the other talk takes, listening, the rest (QA v6 probe: talk_w was
     // never fetched by the greeting and its first frame held 0.9 s)
@@ -3189,7 +3226,7 @@ void main() {
      in the last 12 s, the next one comes from the plain talk takes (6, neutral grammar) instead; and a take shown in the
      last 12 s is avoided whenever the category has another. ?variety=0: the old pick. */
   const M3_VARIETY = q.get("variety") !== "0";
-  /* rx2d pass (2026-12-07, owner: "Anam jaisa ... body reaction ke saath"): the overlay folder clips_neha_rx2d
+  /* rx2d pass (2026-12-07, owner: "body reaction ke saath"): the overlay folder clips_neha_rx2d
      (face/tools/m3_rx2d_gt.py) adds takes marked "rx2d": more listening takes (two with a soft eye smile, category
      listen_s, played only while the last thing she said was a smile line), small acknowledgements while the customer
      talks (nod_c / nod_d / ack_brow), two more thinking looks, two more smiles, a second concern, and plain / warm /
@@ -3217,6 +3254,7 @@ void main() {
   M3.shown = {};   // take -> performance.now() when it was cut in (m3Commit)
   const m3Recent = (n) => performance.now() - (M3.shown[n] || -1e9) < 12000;
   function m3Pick(cat) {
+    if (M3.on && M3.name && window.__hhHG && $("stage").classList.contains("hgon")) return M3.name;   // covered by the HeyGen card: no new take is downloaded
     let all = Object.entries(M3.man?.clips || {}).filter(([, c]) => c.cat === cat).map(([n]) => n);
     if (!all.length && FV2.on && FV2_CAT_FALLBACK[cat]) return m3Pick(FV2_CAT_FALLBACK[cat]);   // ?face=v2: a left-out take's category
     if (!all.length) return cat.startsWith("talk_") ? m3Pick("talk") : cat === "listen_s" ? m3Pick("listen") : null;
@@ -3274,8 +3312,9 @@ void main() {
       const ready = () => trP.then((tr) => fin(!!tr));
       let reseek = 0;
       v.onerror = () => {
+        if (document.documentElement.classList.contains("splita")) return fin(false);   // showroom card: one failed WebM never swaps her to the .mp4 set
         if (file.endsWith(".webm") && !M3.noAlpha) {      // no alpha set on this server / decoder: the MP4 set, for good
-          M3.noAlpha = true; $("stage").classList.remove("m3a"); m3Log("alpha-off", n);
+          M3.noAlpha = true; $("stage").classList.remove("m3a"); document.documentElement.classList.remove("splita"); m3Log("alpha-off", n);
           done = true; clearTimeout(reseek); v.onerror = null; return m3Load(v, n).then(res);
         }
         fin(false);
@@ -3636,7 +3675,7 @@ void main() {
   const jawQ = (k, d, lo, hi) => { const v = parseFloat(q.get(k)); return v >= lo && v <= hi ? v : d; };
   // OFF by default (owner 2026-12-02: no dark cavity); ?jawwarp=1 to test
   const JAWW = { on: q.get("jawwarp") === "1", px: jawQ("jawpx", 13, 0, 30), rpx: jawQ("jawrpx", 52, 0, 80), nr: jawQ("jawnarrow", 0.15, 0, 0.35), pr: jawQ("jawprot", 0.07, 0, 0.2), vt: null, vdead: false, teeth: q.get("jawteeth") === "1", lite: 0, wd: q.get("jawlite") !== "0", ft: 0, slow: 0, fAt: 0, vKey: "", tt: null, tk: "", tY: null,
-                 col: q.get("lipcolor") !== "0", vs: null, vsAt: 0, vcv: null, gm: [1, 1, 1], tm: null, sk: null, skC: null, sg: null, bcv: null,
+                 col: q.get("lipcolor") === "1", vs: null, vsAt: 0, vcv: null, gm: [1, 1, 1], tm: null, sk: null, skC: null, sg: null, bcv: null,
                  cv: null, gl: null, u: null, tex: new Map(), up: null, dead: false, rf: 0, rfAt: 0, D: 0 };
   window.__hhJAW = JAWW;   // dev/test handle
   const JAW_R = 60;        // px: below the split, the share of the push beside the opening spreads over the lip AND chin skin
@@ -3765,7 +3804,7 @@ void main() {
     return "small";
   }
   // calm, crisp lips: each shape holds >= 110 ms (no flicker), swapped whole at full opacity (no ghosting blur)
-  // anamlike pass (owner: lips "awkward", the cell swaps read as snaps): between two cells of nearly the same opening
+  // mouth-shape pass (owner: lips "awkward", the cell swaps read as snaps): between two cells of nearly the same opening
   // (rest / I / small / L, |open| apart <= 0.35) a 45 ms crossfade (~3 frames; the contours differ by 1-3 px, too short
   // to read as a double mouth); a closure (m / b / p) and the bigger O stay a clean cut
   const FV2_LIP_HOLD = 110, FV2_LIP_FADE = 45;
@@ -4259,7 +4298,7 @@ void main() {
     return o;
   })();
   const BP = blinkPolicy(BLINK_OPT);
-  EYES.bp = BP; EYES.unblink = q.get("unblink") !== "0";
+  EYES.bp = BP; EYES.unblink = q.get("unblink") === "1";   // (2026-12-12: holding a baked blink open painted the photo's eyes over hers; off)
   function eyesPlan(tl) {
     const m = tl.m, r = tl.rms, p = tl.p95, sm = new Float32Array(m);
     for (let k = 0; k < m; k++) { let s = 0, n = 0; for (let j = Math.max(0, k - 3); j <= Math.min(m - 1, k + 3); j++) { s += r[j]; n++; } sm[k] = s / n / p; }
@@ -4339,7 +4378,10 @@ void main() {
           EYES.log.push([Math.round(now), EYES.bk.dec[k] ? "baked" : "hold", M3.name, k]); if (EYES.log.length > 300) EYES.log.shift();
         }
         if (!EYES.bk.dec[k] && t >= t0 - 0.12) return -1;
-        if (t >= t0 - 0.06) return 0;
+        // the take's own painted lids are covered by the natural blink frames (eyelids_lp.png, from her HeyGen take)
+        const ta = t0 - 0.07, tp = Math.max(bb[k][1], t0 + 0.02), tb = t1 + 0.12;
+        if (t >= ta && t <= tb) return t < tp ? Math.max(0.07, (t - ta) / (tp - ta)) : Math.max(0.07, 1 - Math.max(0, t - tp - 0.03) / Math.max(0.05, tb - tp - 0.03));
+        if (t >= t0 - 0.08) return 0;
       }
       if (t0 > t) nextBaked = Math.min(nextBaked, t0 - t);
     }
@@ -4413,7 +4455,10 @@ void main() {
      the iris moves and nothing else does. Listening / idle: a micro-saccade every 0.5-2 s around the customer's face;
      thinking onset: a 300-800 ms look aside and a little up; speaking: eye contact, a rare tiny shift; back to the
      camera the moment she starts to speak. Never during a blink, a held blink, a take's own glance or a baked blink. */
-  const SAC = { dx: 0, dy: 0, next: 0, until: 0, st: "", cv: null, k: "", mask: null, off: q.get("saccade") === "0" };   // ?saccade=0: off (A/B)
+  const SAC = { dx: 0, dy: 0, next: 0, until: 0, st: "", cv: null, k: "", mask: null,
+    // 2026-12-12 owner "aankhen bhootiya": off by default. The patch paints the PHOTO's eyes over the take's own, so her iris changed
+    // look (pale / dark) every second, and in the smaller split card the fixed px hop was twice as big. ?saccade=1: on
+    off: q.get("saccade") !== "1" };   // ?saccade=0: off (A/B)
   window.__hhSAC = SAC;   // dev/test handle
   function sacMask() {
     if (SAC.mask) return SAC.mask;
@@ -4560,8 +4605,8 @@ void main() {
   if (M3.want && EYES.on) {
     (async () => {
       while (!M3.man && M3.want) await new Promise((r) => setTimeout(r, 300));
-      const L = M3.man?.lids; if (!L?.file || !/^[a-z0-9_]+\.png$/.test(L.file)) return;
-      const im = new Image(); im.src = "/avatar_puppet/" + L.file + "?v=" + encodeURIComponent(M3.man.version || "");
+      const L = M3.man?.lids; if ((window.__hhHG && !/^(localhost|127\.)/.test(location.hostname)) || !L?.file || !/^[a-z0-9_]+\.png$/.test(L.file)) return;
+      const im = new Image(); im.src = "/avatar_puppet/" + L.file + "?v=" + encodeURIComponent(M3.man.version || "") + "-b2";
       EYES.img = im; EYES.lids = L;
       // blink pass 2026-12-05: the takes' own blink times + the open-eye sprite (same box / alpha as the lids). Without
       // them the budget still spaces the runtime blinks; the baked ones are then neither known nor held open.
@@ -4872,12 +4917,15 @@ void main() {
     const en = /^en-/i.test(u.get("voice") || "");
     const e = ix[tvNorm(text) + (en ? "|en" : "")];
     if (!e || typeof e !== "object" || (e.p && e.p !== (u.get("p") || ""))) return null;
-    if (M3.on && $("stage").classList.contains("m3a") && /^[a-f0-9]{16}\.webm$/.test(e.a || "")) return e.a;
+    const webm = /^[a-f0-9]{16}\.webm$/.test(e.a || "");
+    if (document.documentElement.classList.contains("splita")) return webm ? e.a : null;   // showroom card: never an .mp4 (no transparency, bigger); no WebM = her live lips
+    if (M3.on && $("stage").classList.contains("m3a") && webm) return e.a;
     return /^[a-f0-9]{16}\.mp4$/.test(e.f || "") ? e.f : null;
   }
   function tvStart(text, audio) {
     tvStop();
-    const f = PUP.on ? tvPick(text, audio) : null;
+    if (window.__hhHG && window.__hhHG.start && window.__hhHG.start(text, audio)) return;   // the HeyGen greeting take
+    const f = PUP.on && !(window.__hhHG && window.__hhHG.talking && window.__hhHG.talking()) ? tvPick(text, audio) : null;   // (the HeyGen talking body has its own lips)
     if (!f) return;
     const v = (TV.el ||= $("tv")); if (!v) return;
     TV.text = text; TV.file = f; v.muted = true; v.loop = false; v.playbackRate = audio.playbackRate || 1;
@@ -4905,7 +4953,7 @@ void main() {
     };
     TV.raf = requestAnimationFrame(tick);
   }
-  function tvStop() {
+  function tvStop() { if (window.__hhHG && window.__hhHG.stop) window.__hhHG.stop();
     cancelAnimationFrame(TV.raf); TV.text = "";
     $("stage")?.classList.remove("tvon");
     const v = TV.el; if (v) { v.classList.remove("on"); try { v.pause(); } catch (e) {} }
@@ -5021,6 +5069,7 @@ void main() {
   function setReaction(state, emotion, text) {
     emotion = faceTag(state, emotion, text);
     if (state === "talking" || state === "greeting") { PUP.smileOk = smileLine(state, text); if (state === "talking") PUP.turnLine = (PUP.turnLine || 0) + 1; }
+    if (window.__hhFX) { try { window.__hhFX.react(state, text); } catch (e) {} }   // split_expr.js
     rxOnState(state, emotion, text);
     m3OnState(state, emotion, text);
     const L = PUP.layers || {}, X = PUP.expr || {}, M = PUP.moods || {};
@@ -5361,6 +5410,13 @@ void main() {
     return true;
   }
   window.__hhTL = TL;   // dev/test handle
+  /*S2SROUNDNESS*/
+  function updateLiveRoundness(width, state, now) {
+    state.width += (width - state.width) * 0.3;
+    const rnd = state.width <= -0.5;
+    if (rnd !== !!state.rnd && now - (state.rndAt || 0) > 80) { state.rnd = rnd; state.rndAt = now; }
+  }
+  /*/S2SROUNDNESS*/
   function setMouthFromAudio(amp, width, lvIn) {
     const tNow = performance.now(), dt = Math.min(50, Math.max(1, tNow - (PUP.envT || tNow - 16))); PUP.envT = tNow;
     const lv = lvIn != null ? lvIn : spkLevel();   // lvIn: speech-to-speech, her realtime voice's rms (mouthLive)
@@ -5369,14 +5425,16 @@ void main() {
     // a convex curve: the level sits near its peak most of a syllable (median rel ~0.85 on sample.wav), so a sqrt kept the
     // jaw at ~90 % throughout; ^1.5 opens fully only on the loudest part and gives the in-between syllables less
     const open = amp < 0.04 ? 0 : rel < 0.3 ? 0.06 : Math.min(1, 0.15 + 0.85 * ((rel - 0.3) / 0.7) ** 1.5);
-    PUP.open += (open - PUP.open) * (lvIn != null ? (open > PUP.open ? 0.9 : 0.55) : (open > PUP.open ? 0.6 : 0.35));   // open fast, close a little slower (live S2S: no look-ahead, so almost no smoothing; the jaw spring smooths)
+    PUP.open += (open - PUP.open) * (lvIn != null ? (FV2.on ? (open > PUP.open ? 0.9 : 0.55) : 1 - Math.exp(-dt / (open > PUP.open ? 45 : 85))) : (open > PUP.open ? 0.6 : 0.35));   // open fast, close a little slower (live S2S: no look-ahead, so almost no smoothing; the jaw spring smooths)
     if (FV2.on && open === 0) PUP.open = 0;   // ?face=v2: the voice stopped = the lips shut now (the spring does the motion)
-    PUP.width += (width - PUP.width) * 0.3;
+    if (lvIn != null && !FV2.on) {   // live voice: the lips keep one shape (spread / round) for a syllable, no flutter between rows
+      updateLiveRoundness(width, PUP, tNow);
+    } else { PUP.width += (width - PUP.width) * 0.3; PUP.rnd = null; }
     const want = PUP.open < 0.04 ? "X.png" : shapeFor(PUP.open, PUP.width);
     const now = performance.now();
     if (want !== PUP.mouth && now - (PUP.mouthAt || 0) >= MOUTH_HOLD_MS) { PUP.mouth = want; PUP.mouthAt = now; }
     const jaw = PUP.set === "lp" ? LP_JAW : LIP_OPEN_K;   // same jaw scale as lipTarget (the lp atlas opens a real jaw)
-    LIP.ta = 1; LIP.to = PUP.open < 0.04 ? -0.45 : Math.max(0.05, Math.min(0.88, PUP.open * jaw)); LIP.tw = lipW(PUP.width * LIP_WIDTH_K); lipRoundLP();   // only while a clip plays
+    LIP.ta = 1; LIP.to = PUP.open < 0.04 ? -0.45 : Math.max(0.05, Math.min(0.88, PUP.open * jaw)); LIP.tw = PUP.rnd != null && PUP.set === "lp" ? (PUP.rnd ? -0.95 : LP_ROW) : lipW(PUP.width * LIP_WIDTH_K); lipRoundLP();   // only while a clip plays
   }
   /* Continuous lips: the target point on the (open, width) grid. The phoneme gives the lip shape (wide E/I,
      round O/U, closed M/B/P); the voice's loudness scales how far the jaw drops on this syllable, so stressed
@@ -5384,7 +5442,7 @@ void main() {
   const LIP = { o: 0, w: 0, a: 0, to: 0, tw: 0, ta: 0, v: 0 };
   // jaw spring (puppetDraw): natural frequency, rad/s, opening / closing (10-90 % rise 3.36 / w: ~61 / ~84 ms)
   // ?jawk= scales both (A/B: 0.75 = a slower jaw)
-  const LIP_JAWK = (() => { const v = parseFloat(q.get("jawk")); return v >= 0.4 && v <= 2 ? v : 1; })();
+  const LIP_JAWK = (() => { const v = parseFloat(q.get("jawk")); return v >= 0.4 && v <= 2 ? v : 0.72; })();   // 2026-12-12 owner "lips bahut tez": was 1
   const LIP_SPRING = q.get("jaw") !== "ease", LIP_W_UP = 55 * LIP_JAWK, LIP_W_DN = 40 * LIP_JAWK, LIP_ROW_CUT_O = 0.18;
   // pause inside a sentence: lips nearly together (atlas v2 shades the teeth in the narrow gap); max jaw on loud vowels
   const LIP_PAUSE = -0.6, LIP_MAX = 1.0;
@@ -5828,7 +5886,7 @@ void main() {
     const seq = ["A.png", "E.png", "X.png", "O.png", "I.png", "closed.png", "A.png", "U.png", "L.png", "E.png"];
     let i = 0; PUP.fake = setInterval(() => { const f = seq[i++ % seq.length]; if (AV2.on) { av2Show(av2Frame(AV2_FROM_FILE[f] || "sil", 0.7)); return; } PUP.mouth = f; lipTarget(PUP.mouth, 0.6, true); }, 110);
   }
-  /* speech-to-speech (s2s.js, no Anam face), 2026-12-08 motion pass: her realtime voice has no clip, cues or timeline, and
+  /* speech-to-speech (s2s.js), 2026-12-08 motion pass: her realtime voice has no clip, cues or timeline, and
      the fixed 110 ms syllable loop (mouthFake) moved the lips at the same rate through words, pauses and breaths. Now the
      WebRTC track's own loudness (rms, s2s.js 20 ms meter) and brightness (-1 round .. +1 wide) drive the same continuous
      lips as a non-Edge clip (setMouthFromAudio): syllables open the jaw by their loudness, pauses shut the lips, and
@@ -5847,7 +5905,7 @@ void main() {
     // a live stream's level sits near its running peak more of the time than a clip's: x0.7 keeps the typical jaw at the
     // chained card's (mean ~0.5 voiced, sim 2026-12-08: 0.75 unscaled read as over-mouthing)
     // (r2: x0.7 -> 0.85, TEST: loud mouth 2.2 % dark vs 1.0 % at rest read as a small opening)
-    if (LIP.to > 0) LIP.to = Math.max(0.05, LIP.to * 0.85);
+    if (LIP.to > 0) LIP.to = Math.max(0.05, LIP.to * 0.74);   // (2026-12-12: 0.85 -> 0.74, calmer mouth)
     }
     if (AV2.on) av2Show(PUP.open < 0.04 ? null : av2Frame(AV2_FROM_FILE[PUP.mouth] || "sil", Math.min(1, 0.4 + PUP.open * 0.6)));
   }
@@ -6095,9 +6153,20 @@ void main() {
      ?clips=did → the server opens a D-ID stream of the same portrait; we answer the WebRTC offer, relay ICE,
      and play the incoming video in #live. Each sentence is sent as text (/avatar/say) and D-ID speaks it
      with the Indian female Microsoft voice, lips and head rendered neurally. Falls back to the puppet. */
-  const LIVE = { on: false, id: null, session: null, pc: null, waiting: null, dc: null, provider: null, trinity2: false };
+  const LIVE = { on: false, id: null, session: null, pc: null, waiting: null, qualityTimer: 0, dc: null, provider: null, trinity2: false };
   window.__hhSIMLI = () => LIVE.simli;
   const postJ = (url, body) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) }));
+  const liveQualityWarning = (detail) => /congest|quality.{0,24}(?:reduc|poor)|network.{0,24}(?:poor|unstable)|packet.?loss/i.test(String(detail || ""));
+  function liveDegrade(detail, source = null) {
+    if (!LIVE.id || (source && LIVE.simli !== source)) return;
+    const reason = String(detail || "live avatar disconnected").slice(0, 160);
+    console.warn("Live avatar degraded; switching to the local avatar:", reason);
+    clearTimeout(LIVE.qualityTimer);
+    LIVE.qualityTimer = 0;
+    liveTeardown().then(() => {
+      if (!document.body.classList.contains("speaking")) setStatus(state.muted ? "mic off" : "listening", true);
+    }).catch((e) => console.warn("Live avatar fallback failed:", e));
+  }
   /* Simli (audio-driven): the server mints a session token; the SDK opens WebRTC into #live/#liveaudio.
      Our TTS clip is decoded, resampled to PCM16 16 kHz mono and streamed in; Simli plays the audio and
      renders the lip-synced face, so nothing is played locally. */
@@ -6109,9 +6178,13 @@ void main() {
       LIVE.simli = avatar; LIVE.id = "simli"; LIVE.provider = "simli"; LIVE.trinity2 = true;
       avatar.on("speaking", () => { LIVE.talking = true; if (LIVE.onSpeaking) { const f = LIVE.onSpeaking; LIVE.onSpeaking = null; f(); } });
       avatar.on("silent", () => { LIVE.talking = false; if (LIVE.waiting) { const w = LIVE.waiting; LIVE.waiting = null; w(); } });
-      avatar.on("warning", (detail) => { console.warn("Simli warning:", detail); setStatus(`Simli: ${String(detail).slice(0, 100)}`, false); });
-      avatar.on("error", (detail) => { console.error("Simli session error:", detail); setStatus(`Simli: ${String(detail).slice(0, 120)}`, false); liveTeardown(); });
-      avatar.on("stop", () => { setStatus("Simli session ended", false); liveTeardown(); });
+      avatar.on("warning", (detail) => {
+        console.warn("Simli warning:", detail);
+        if (liveQualityWarning(detail)) liveDegrade(detail, avatar);
+        else setStatus(`Simli: ${String(detail).slice(0, 100)}`, false);
+      });
+      avatar.on("error", (detail) => { console.error("Simli session error:", detail); liveDegrade(detail, avatar); });
+      avatar.on("stop", () => liveDegrade("Simli session ended", avatar));
       avatar.on("start", () => { setStatus("Connected", true); });
       await avatar.start();                                 // resolves when the first frame is on screen
       LIVE.on = true;
@@ -6161,310 +6234,20 @@ void main() {
     LIVE.onSpeaking = driveNod;                     // fired by the SDK "speaking" event; fallback below
     const fallback = setTimeout(() => { if (LIVE.onSpeaking) { LIVE.onSpeaking = null; driveNod(); } }, 900);
     return new Promise((res) => {
-      const timer = setTimeout(() => { if (LIVE.waiting) { LIVE.waiting = null; res(); } }, buf.duration * 1000 + 3000);
-      LIVE.waiting = () => { clearTimeout(timer); clearTimeout(fallback); cancelAnimationFrame(raf); nod.style.setProperty("--nod", 0); nod.style.setProperty("--tilt", 0); res(); };
+      const timer = setTimeout(() => { if (LIVE.waiting) { LIVE.waiting = null; res(LIVE.on); } }, buf.duration * 1000 + 3000);
+      LIVE.waiting = (ok = true) => { clearTimeout(timer); clearTimeout(fallback); cancelAnimationFrame(raf); nod.style.setProperty("--nod", 0); nod.style.setProperty("--tilt", 0); res(ok); };
       try { for (let i = 0; i < bytes.length; i += 6000) LIVE.simli.sendAudioData(bytes.subarray(i, i + 6000)); }
-      catch (e) { clearTimeout(timer); LIVE.waiting = null; res(false); }
-    });
-  }
-  /* Anam TEST (?avatar=anam, 2026-12-02): audio passthrough - Anam renders Neha (face1) lip-synced to OUR clip (the
-     conversation's locked OpenAI voice, resampled to PCM16 24 kHz mono); Anam's own LLM/TTS/mic are never used.
-     Any failure (bad token, time-out, quota, 3-min session end) drops back to the 2D face and the call goes on. */
-  const ANAM = new URLSearchParams(location.search).get("live") === "anam";
-  // 2026-12-03: on a slow phone network the 127 KB SDK bundle arrived 13 s after the session token and the start
-  // timed out: fetch it at page load, in parallel with everything else
-  const ANAM_MOD = ANAM ? import("./anam-avatar.bundle.js").catch(() => null) : null;
-  window.__hhANAM = () => ({ on: !!LIVE.anam && LIVE.on, said: LIVE.anamSaid || 0, failed: LIVE.anamFailed || null, talking: !!LIVE.talking, phases: ANAM_LOG.p });
-  /* 2026-12-03 owner test: Anam billed 107 s on the owner's phone while the card showed the 2D face the whole time. Now:
-     - the stream's <video> is RENDERED while it connects (2 px, see-through: .stage.anamwait) - display:none gives no
-       video-frame callback, so the SDK's "first frame" never came and the start timed out on a real browser;
-     - late join: up to ANAM_START_MS for the first frame (the 2D face carries the call meanwhile), then switch;
-     - one session at a time: a start while another is starting / live is refused; a failed one is stopped first;
-     - a small line on the card says what Anam is doing (#anam-badge), and the start phases go to the server log
-       (/avatar/log: phase names + ms since page load, no personal data). */
-  const ANAM_START_MS = 60000;
-  const ANAM_WARM = ANAM && new URLSearchParams(location.search).get("warm") === "1";   // widget.js pre-warm (hidden card)
-  const ANAM_LOG = { p: {}, sent: false };
-  function anamPhase(name) {
-    if (!ANAM || ANAM_LOG.p[name] != null) return;
-    ANAM_LOG.p[name] = Math.round(performance.now());
-  }
-  function anamLog(result, reason) {
-    if (!ANAM || ANAM_LOG.sent) return;
-    ANAM_LOG.sent = true;
-    const body = JSON.stringify({ provider: "anam", result, reason: String(reason || "").slice(0, 120), phases: ANAM_LOG.p,
-      warm: ANAM_WARM, mobile: /Mobi|Android|iPhone/i.test(navigator.userAgent) });
-    try { fetch("/avatar/log", { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: true }).catch(() => {}); } catch (e) {}
-  }
-  function anamBadge(text) {
-    if (!ANAM) return;
-    let b = $("anam-badge");
-    if (!b) { b = document.createElement("div"); b.id = "anam-badge"; $("stage").appendChild(b); }
-    b.textContent = text;
-  }
-  if (ANAM) { anamPhase("script"); anamBadge("Anam: connecting…"); }
-  function anamUnmute() {                                    // sound on, only when this frame may play it
-    const v = $("live");
-    if (!v.muted || !LIVE.anam) return;
-    if (navigator.userActivation && !navigator.userActivation.hasBeenActive && !state.active) return;
-    v.muted = false;
-    v.play().catch((e) => { console.warn("Anam sound blocked:", e); anamBadge("Anam: sound blocked - 2D"); liveTeardown(); });
-  }
-  if (ANAM) document.addEventListener("pointerdown", () => anamUnmute(), true);
-  async function liveInitAnam(data) {
-    if (LIVE.anam) return false;                             // one session at a time (free plan: one slot)
-    const t0 = performance.now();
-    let avatar = null, tick = 0;
-    try {
-      anamPhase("token");
-      const { AnamAvatar } = (ANAM_MOD && await ANAM_MOD) || await import("./anam-avatar.bundle.js");
-      anamPhase("bundle");
-      let tok = data.session_token;
-      if (new URLSearchParams(location.search).get("anamtest") === "badtoken") tok = "x" + tok.slice(1, -4) + "xxxx";   // fallback test
-      // no tap in this frame yet (pre-warmed card, ?warm=1): the stream starts muted - an unmuted autoplay would be
-      // blocked and no frame would ever show; anamUnmute() turns the sound on with the visitor's tap / the open message
-      if (navigator.userActivation && !navigator.userActivation.hasBeenActive) $("live").muted = true;
-      avatar = new AnamAvatar("live", tok);
-      LIVE.anam = avatar; LIVE.id = "anam"; LIVE.provider = "anam"; LIVE.trinity2 = true;
-      avatar.on("closed", (why) => { console.warn("Anam session closed:", why); if (LIVE.anam === avatar) { LIVE.anamFailed = String(why).slice(0, 160); anamBadge("Anam ended: " + String(why).replace(/^CONNECTION_CLOSED_CODE_/, "").slice(0, 60)); liveTeardown().then(() => { if (LIVE.backAt && Date.now() - LIVE.backAt < 90000) anamResume(); }); } });
-      avatar.on("warning", (m) => console.warn("Anam warning:", m));
-      avatar.on("phase", (p) => anamPhase(p));
-      $("stage").classList.add("anamwait");                  // the <video> renders (invisibly) so its first frame can arrive
-      tick = setInterval(() => anamBadge(`Anam: connecting… ${Math.round((performance.now() - t0) / 1000)} s`), 1000);
-      await avatar.start(ANAM_START_MS);                     // first frame (late join: the 2D face talks meanwhile)
-      clearInterval(tick);
-      $("stage").classList.remove("anamwait");
-      if (LIVE.anam !== avatar) return false;               // closed while starting
-      LIVE.on = true;
-      M3.off = true; for (const v of M3.els || []) { try { v.pause(); } catch (e) {} }   // hidden under Anam: stop decoding
-      $("stage").classList.add("live", "video", "anam");
-      anamBadge("Powered by Anam");
-      anamUnmute();
-      anamLog("ok");
-      const maxMs = Math.max(20, Number(data.max_s) || 170) * 1000 - 5000;  // leave before Anam's own cut-off
-      LIVE.anamEnd = setTimeout(() => { if (LIVE.anam === avatar && !LIVE.talking) anamCapRenew(); else if (LIVE.anam === avatar) LIVE.anamEndAfter = true; }, maxMs);
-      setStatus("Connected", true);
-      return true;
-    } catch (e) {
-      clearInterval(tick);
-      $("stage").classList.remove("anamwait");
-      const reason = String(e?.message || e).slice(0, 160);
-      console.error("Anam could not start:", reason);
-      LIVE.anamFailed = reason;
-      anamPhase("failed"); anamLog("failed", reason);
-      anamBadge("Anam failed: " + reason.slice(0, 60));
-      if (LIVE.anam === avatar && avatar) await liveTeardown();   // stops the session before any retry
-      else if (avatar) { try { await avatar.stop(); } catch (x) {} }
-      return false;
-    }
-  }  /* 2026-12-03 owner "Anam ka reaction nahi dik raha": the free plan cuts every Anam session at ~3 min, so a call
-     that ran longer silently dropped to the 2D face. At the cap: close this session and open a fresh one while the
-     call is still on (the 2D face covers the ~10 s handover). At most 5 renewals per card (free-plan minutes). */
-  async function anamCapRenew() {
-    await liveTeardown();
-    if (!ANAM || state.closed || !state.active) return;
-    LIVE.anamRenew = (LIVE.anamRenew || 0) + 1;
-    if (LIVE.anamRenew > 5) return;
-    liveInit().catch(() => false);
-  }
-  /* 2026-12-03 owner "fast response nahi aa raha": the whole clip used to be downloaded, decoded and resampled before
-     Anam got one byte (then Anam's fixed 480 ms buffer). Now each sentence's MP3 is decoded frame by frame WHILE /tts
-     streams it (WebCodecs AudioDecoder) and its PCM goes to Anam at once; the next sentence is fetched + decoded while
-     this one plays (prefetchClip → anamJob); back-to-back sentences share ONE Anam audio sequence (no new 480 ms buffer
-     between them); the turn's "haan ji" goes through Anam too. Same clip, same voice. No WebCodecs MP3 → whole clip. */
-  const ANP = { jobs: new Map(), seq: false, playEnd: 0, lastAppend: 0, ender: 0, mp3: null };
-  const ANAM_RATE = 24000;
-  const ANAM_STREAM = new URLSearchParams(location.search).get("anamstream") !== "0";   // ?anamstream=0: the old whole-clip path (A/B)
-  window.__hhANAMT = [];                                    // per-sentence timings (QA: anam_latency.mjs)
-  async function anamMp3Ok() {
-    if (ANP.mp3 !== null) return ANP.mp3;
-    try { ANP.mp3 = !!(window.AudioDecoder && window.EncodedAudioChunk && (await AudioDecoder.isConfigSupported({ codec: "mp3", sampleRate: 24000, numberOfChannels: 1 })).supported); }
-    catch (e) { ANP.mp3 = false; }
-    return ANP.mp3;
-  }
-  const MP3_BR = [[0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160], [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]];
-  const MP3_SR = { 3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000] };
-  function mp3Frame(b, i) {                                 // Layer III frame header at b[i] → {len, sr, ch, n}, else null
-    if (b[i] !== 0xff || (b[i + 1] & 0xe0) !== 0xe0) return null;
-    const ver = (b[i + 1] >> 3) & 3, layer = (b[i + 1] >> 1) & 3, bri = b[i + 2] >> 4, sri = (b[i + 2] >> 2) & 3, pad = (b[i + 2] >> 1) & 1;
-    if (ver === 1 || layer !== 1 || bri === 0 || bri === 15 || sri === 3) return null;
-    const n = ver === 3 ? 1152 : 576, br = MP3_BR[ver === 3 ? 1 : 0][bri] * 1000, sr = MP3_SR[ver][sri];
-    return { len: Math.floor((n / 8) * br / sr) + pad, sr, ch: (b[i + 3] >> 6) === 3 ? 1 : 2, n };
-  }
-  function wavHead(b) {                                     // RIFF/WAVE PCM16 header → {sr, ch, off: first data byte}, null until complete
-    if (b.length < 12) return null;
-    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
-    let i = 12, sr = 24000, ch = 1;
-    while (i + 8 <= b.length) {
-      const id = String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]), size = dv.getUint32(i + 4, true);
-      if (id === "fmt " && i + 16 <= b.length) { ch = dv.getUint16(i + 10, true) || 1; sr = dv.getUint32(i + 12, true) || 24000; }
-      if (id === "data") return { sr, ch, off: i + 8 };
-      i += 8 + size + (size & 1);
-    }
-    return null;
-  }
-  const f32ToI16 = (f) => { const o = new Int16Array(f.length); for (let i = 0; i < f.length; i++) { const s = Math.max(-1, Math.min(1, f[i])); o[i] = s < 0 ? s * 0x8000 : s * 0x7fff; } return o; };
-  const resampleTo = (f, from, to) => { if (from === to) return f; const n = Math.floor(f.length * to / from), o = new Float32Array(n), k = from / to; for (let i = 0; i < n; i++) { const x = i * k, j = Math.floor(x), t = x - j; o[i] = f[j] * (1 - t) + f[Math.min(j + 1, f.length - 1)] * t; } return o; };
-  /** fetch + progressive decode of one sentence's clip into PCM16 24 kHz pieces (job.pcm), shared by prefetch and say */
-  function anamJob(text, emo, voice) {
-    const key = text + "\u0001" + (emo || "") + "\u0001" + (voice || "");
-    let job = ANP.jobs.get(key);
-    if (job && !job.failed && !job.used) return job;
-    job = { key, t0: performance.now(), pcm: [], done: false, failed: false, used: false, wake: null, tFirstByte: 0, tFirstPcm: 0 };
-    ANP.jobs.set(key, job);
-    while (ANP.jobs.size > 12) ANP.jobs.delete(ANP.jobs.keys().next().value);
-    const poke = () => { const w = job.wake; job.wake = null; if (w) w(); };
-    const out = (ad) => {
-      try {
-        const f = new Float32Array(ad.numberOfFrames); ad.copyTo(f, { planeIndex: 0, format: "f32-planar" });
-        job.pcm.push(f32ToI16(resampleTo(f, ad.sampleRate, ANAM_RATE)));
-        if (!job.tFirstPcm) job.tFirstPcm = performance.now();
-      } finally { ad.close(); }
-      poke();
-    };
-    (async () => {
-      const r = await fetch(ttsUrl(text, emo, voice));     // the same clip the 2D face would play: one voice per call
-      if (!r.ok || !r.body) throw new Error("tts " + r.status);
-      const reader = r.body.getReader();
-      let buf = new Uint8Array(0), dec = null, ts = 0, skip = -1, wav = null;
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (value && value.length) {
-          if (!job.tFirstByte) job.tFirstByte = performance.now();
-          const nb = new Uint8Array(buf.length + value.length); nb.set(buf); nb.set(value, buf.length); buf = nb;
-        }
-        // a fresh clip streams as WAV (2026-12-05): its PCM goes to Anam as it comes, no decoder needed
-        if (!wav && skip < 0 && buf.length >= 4 && buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46) {
-          const h = wavHead(buf);
-          if (h) { wav = h; buf = buf.slice(h.off); }
-          else if (done) break; else continue;
-        }
-        if (wav) {
-          const fr = 2 * wav.ch, n = buf.length - (buf.length % fr);
-          if (n) {
-            const i16 = new Int16Array(buf.slice(0, n).buffer); buf = buf.slice(n);
-            let mono = i16;
-            if (wav.ch > 1) { mono = new Int16Array(i16.length / wav.ch); for (let k = 0; k < mono.length; k++) mono[k] = i16[k * wav.ch]; }
-            if (wav.sr !== ANAM_RATE) { const f = new Float32Array(mono.length); for (let k = 0; k < f.length; k++) f[k] = mono[k] / 32768; mono = f32ToI16(resampleTo(f, wav.sr, ANAM_RATE)); }
-            job.pcm.push(mono);
-            if (!job.tFirstPcm) job.tFirstPcm = performance.now();
-            poke();
-          }
-          if (done) break;
-          continue;
-        }
-        if (skip < 0 && buf.length >= 10) skip = buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33 ? 10 + (((buf[6] & 127) << 21) | ((buf[7] & 127) << 14) | ((buf[8] & 127) << 7) | (buf[9] & 127)) : 0;
-        if (skip > 0 && buf.length >= skip) { buf = buf.subarray(skip); skip = 0; }
-        if (skip === 0) {
-          let i = 0;
-          while (i + 4 <= buf.length) {
-            const h = mp3Frame(buf, i);
-            if (!h) { i++; continue; }                     // resync on the next frame header
-            if (i + h.len > buf.length) break;
-            if (!dec) {
-              dec = new AudioDecoder({ output: out, error: (e) => { job.err = String(e?.message || e); } });
-              dec.configure({ codec: "mp3", sampleRate: h.sr, numberOfChannels: h.ch });
-            }
-            dec.decode(new EncodedAudioChunk({ type: "key", timestamp: ts, data: buf.slice(i, i + h.len) }));
-            ts += Math.round(h.n * 1e6 / h.sr); i += h.len;
-          }
-          buf = buf.slice(i);
-        }
-        if (done) break;
-      }
-      if (dec) { await dec.flush(); dec.close(); }
-    })().catch((e) => { job.failed = true; job.err = String(e?.message || e); })
-      .finally(() => { job.done = true; poke(); });
-    return job;
-  }
-  function anamAppend(avatar, i16) {                         // PCM into the open sequence (opens one: +480 ms buffer)
-    const now = performance.now();
-    if (!ANP.seq) { ANP.seq = true; ANP.playEnd = now + 480; }
-    else if (ANP.playEnd < now) ANP.playEnd = now;          // ran dry: plays as it arrives
-    ANP.playEnd += i16.length / ANAM_RATE * 1000;
-    ANP.lastAppend = now;
-    clearTimeout(ANP.ender);
-    avatar.sendChunk(new Uint8Array(i16.buffer, i16.byteOffset, i16.byteLength));
-  }
-  function anamArmEnd(avatar) {                              // close the sequence as its audio runs out, unless the next sentence joined it
-    clearTimeout(ANP.ender);
-    const mark = ANP.lastAppend;
-    ANP.ender = setTimeout(() => { if (ANP.lastAppend === mark && LIVE.anam === avatar && ANP.seq) { avatar.endSequence(); ANP.seq = false; } },
-      Math.max(0, ANP.playEnd - performance.now() - 120));
-  }
-  function anamReset() { clearTimeout(ANP.ender); ANP.seq = false; ANP.playEnd = 0; for (const j of ANP.jobs.values()) j.used = true; }
-  async function liveSayAnam(text, emo, voice) {
-    anamUnmute();                                            // a pre-warmed (muted) stream gets its sound for the first word
-    const avatar = LIVE.anam;
-    if (!avatar || $("live").muted) return false;            // sound not allowed here: the 2D face says it
-    if (!ANAM_STREAM || !(await anamMp3Ok())) return liveSayAnamWhole(text, emo, voice);
-    const job = anamJob(text, emo, voice); job.used = true;
-    const T = { text: text.slice(0, 48), say: Math.round(performance.now() - job.t0) };
-    let k = 0;
-    for (;;) {
-      if (state.interrupt || LIVE.anam !== avatar) return state.interrupt ? true : false;
-      if (k < job.pcm.length) {
-        const seqOpen = ANP.seq;
-        try { anamAppend(avatar, job.pcm[k++]); }
-        catch (e) { console.warn("Anam send failed:", e); liveTeardown(); return false; }
-        if (k === 1) { T.send = Math.round(performance.now() - job.t0); T.joined = seqOpen; LIVE.talking = true; }
-        continue;
-      }
-      if (job.done) break;
-      await new Promise((r) => { job.wake = r; setTimeout(r, 250); });
-    }
-    if (!k) { LIVE.talking = false; return false; }          // no audio at all: the 2D face plays this sentence
-    anamArmEnd(avatar);
-    T.byte = Math.round(job.tFirstByte - job.t0); T.pcm = Math.round(job.tFirstPcm - job.t0); T.ms = Math.round(k && ANP.playEnd - performance.now());
-    window.__hhANAMT.push(T); if (window.__hhANAMT.length > 40) window.__hhANAMT.shift();
-    LIVE.anamSaid = (LIVE.anamSaid || 0) + 1;
-    // done just before its audio ends when the next sentence is already on its way (it joins this sequence), else at the end
-    const hasNext = () => [...ANP.jobs.values()].some((j) => !j.used && !j.failed && j.t0 > job.t0);
-    return new Promise((res) => {
-      let iv = 0;
-      const finish = () => {
-        clearInterval(iv); LIVE.waiting = null; res();
-        if (!hasNext()) { LIVE.talking = false; if (LIVE.anamEndAfter && LIVE.anam === avatar) anamCapRenew(); }
-      };
-      LIVE.waiting = finish;
-      iv = setInterval(() => { if (performance.now() >= ANP.playEnd - (hasNext() ? 350 : -150) || LIVE.anam !== avatar) finish(); }, 40);
-    });
-  }
-  async function liveSayAnamWhole(text, emo, voice) {
-    const avatar = LIVE.anam;
-    const r = await fetch(ttsUrl(text, emo, voice));       // the same clip the 2D face would play: one voice per call
-    if (!r.ok || LIVE.anam !== avatar) return false;
-    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-    const buf = await actx.decodeAudioData(wavFix(new Uint8Array(await r.arrayBuffer())).buffer);   // a live clip is a streamed WAV
-    const RATE = 24000, off = new OfflineAudioContext(1, Math.ceil(buf.duration * RATE), RATE);
-    const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start();
-    const mono = (await off.startRendering()).getChannelData(0);
-    const pcm = new Int16Array(mono.length);
-    for (let i = 0; i < mono.length; i++) { const s = Math.max(-1, Math.min(1, mono[i])); pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff; }
-    if (state.interrupt || LIVE.anam !== avatar) return state.interrupt ? true : false;
-    return new Promise((res) => {
-      // Anam buffers 480 ms before the first frame, then plays at real time: done ≈ 0.48 s + clip + network slack
-      const done = () => {
-        LIVE.talking = false; LIVE.waiting = null; res();
-        if (LIVE.anamEndAfter && LIVE.anam === avatar) anamCapRenew();
-      };
-      const timer = setTimeout(() => { if (LIVE.waiting) done(); }, 480 + buf.duration * 1000 + 450);
-      LIVE.waiting = () => { clearTimeout(timer); done(); };
-      try { LIVE.talking = true; avatar.sendTurn(new Uint8Array(pcm.buffer)); LIVE.anamSaid = (LIVE.anamSaid || 0) + 1; }
-      catch (e) { clearTimeout(timer); LIVE.waiting = null; LIVE.talking = false; console.warn("Anam send failed:", e); liveTeardown(); res(false); }
+      catch (e) { clearTimeout(timer); LIVE.waiting = null; liveDegrade(e, LIVE.simli); res(false); }
     });
   }
   async function liveInit() {
-    const pre = ANAM && window.__HHPRE && window.__HHPRE.anam; if (pre) window.__HHPRE.anam = null;   // minted in <head>
-    const s = (pre && await pre) || await postJ("/avatar/start", ANAM ? { provider: "anam" } : {});
+    const s = await postJ("/avatar/start", {});
     if (!s.ok) {
       const reason = s.data?.error || `HTTP ${s.status}`;
       console.warn("avatar stream unavailable:", reason);
-      if (ANAM) LIVE.anamFailed = String(reason).slice(0, 160);
       if (LIVE.provider === "simli") setStatus(`Simli failed: ${String(reason).slice(0, 120)}`, false);
       return false;
     }
-    if (s.data.provider === "anam") return liveInitAnam(s.data);
     if (s.data.provider === "simli") return liveInitSimli(s.data);
     LIVE.provider = s.data.provider;
     LIVE.id = s.data.id; LIVE.session = s.data.session_id;
@@ -6484,7 +6267,7 @@ void main() {
         if (/stream\/done|stream\/ended/.test(t)) { LIVE.talking = false; showLive(false); if (LIVE.waiting) { const w = LIVE.waiting; LIVE.waiting = null; w(); } }
       };
     };
-    pc.onconnectionstatechange = () => { if (["failed", "closed", "disconnected"].includes(pc.connectionState)) { LIVE.on = false; $("stage").classList.remove("live"); } };
+    pc.onconnectionstatechange = () => { if (["failed", "closed", "disconnected"].includes(pc.connectionState)) liveDegrade("avatar connection " + pc.connectionState); };
     await pc.setRemoteDescription(s.data.offer);
     const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
     const a = await postJ("/avatar/sdp", { id: LIVE.id, session_id: LIVE.session, answer: { type: answer.type, sdp: answer.sdp } });
@@ -6493,7 +6276,6 @@ void main() {
   }
   /** speak one sentence on the stream; resolves when D-ID reports the clip done (or after a time estimate) */
   function liveSay(text, emo, voice) {
-    if (LIVE.anam) return liveSayAnam(text, emo, voice);
     if (LIVE.simli) return liveSaySimli(text, emo, voice);
     return new Promise(async (res) => {
       const est = 900 + Math.min(12000, text.split(/\s+/).length * 420);
@@ -6504,32 +6286,24 @@ void main() {
     });
   }
   /** stream unusable (credits, network): drop it and bring the 2D puppet back so speech keeps lips + motion */
-  /* Anam again after the page was away (see visibilitychange): runs on return, and from the "closed" event when the
-     stream dies just after the customer came back (within 90 s) */
-  function anamResume() {
-    setTimeout(() => {
-      if (!ANAM || LIVE.on || LIVE.anam || state.closed || !state.active || document.hidden) return;
-      if (/auth|401|403|quota|minutes|limit/i.test(LIVE.anamFailed || "")) return;
-      if ((LIVE.reAnam = (LIVE.reAnam || 0) + 1) > 3) return;
-      liveInit().catch(() => false);
-    }, 1500);
-  }
   async function liveTeardown() {
     if (!LIVE.id) return;
     const { id, session } = LIVE;
     LIVE.on = false; LIVE.id = null;
+    LIVE.talking = false;
+    clearTimeout(LIVE.qualityTimer); LIVE.qualityTimer = 0;
     if (LIVE.simli) { const c = LIVE.simli; LIVE.simli = null; try { await c.stop(); } catch (e) {} }
-    if (LIVE.anam) { const c = LIVE.anam; LIVE.anam = null; clearTimeout(LIVE.anamEnd); anamReset(); LIVE.anamEndAfter = false; if (LIVE.waiting) { const w = LIVE.waiting; LIVE.waiting = null; w(); } try { await c.stop(); } catch (e) {} }
     try { LIVE.pc && LIVE.pc.close(); } catch (e) {}
-    $("stage").classList.remove("live", "video", "anam");
+    $("stage").classList.remove("live", "video");
     if (M3.off) { M3.off = false; const mv = M3.els?.[M3.cur]; if (mv) mv.play().catch(() => {}); }   // Simli gone: her own takes again
     const v = $("live"); v.srcObject = null;
-    if (id !== "anam") postJ("/avatar/stop", { id, session_id: session }).catch(() => {});
+    if (id !== "simli") postJ("/avatar/stop", { id, session_id: session }).catch(() => {});
+    if (LIVE.waiting) { const w = LIVE.waiting; LIVE.waiting = null; w(false); }
     if (!PUP.on) await puppetInit();
   }
   // end the live session when the card goes away — free tiers allow one session, so a lingering one
   // blocks the next visitor until the idle timeout
-  const endLive = () => { if (LIVE.anam) { try { LIVE.anam.stop(); } catch (e) {} LIVE.anam = null; LIVE.on = false; LIVE.id = null; } if (LIVE.simli) { try { LIVE.simli.stop(); } catch (e) {} LIVE.simli = null; LIVE.on = false; } if (LIVE.id && LIVE.id !== "simli") navigator.sendBeacon && navigator.sendBeacon("/avatar/stop", JSON.stringify({ id: LIVE.id, session_id: LIVE.session })); };
+  const endLive = () => { if (LIVE.simli) { try { LIVE.simli.stop(); } catch (e) {} LIVE.simli = null; LIVE.on = false; } if (LIVE.id && LIVE.id !== "simli") navigator.sendBeacon && navigator.sendBeacon("/avatar/stop", JSON.stringify({ id: LIVE.id, session_id: LIVE.session })); };
   window.addEventListener("pagehide", endLive);
   window.addEventListener("beforeunload", endLive);
 
@@ -6537,29 +6311,23 @@ void main() {
     // "did" = neural live stream of the portrait; "neha" = 2D puppet (lips, blinks, head, body); else clip sets.
     // With no explicit ?clips=, the stream is used automatically whenever the server reports it ready.
     const explicit = new URLSearchParams(location.search).has("clips");
-    const pupEarly = CLIP_SET === "neha" ? puppetInit() : null;   // 2026-11-26 speed: not behind the /health round trip
+    const pupEarly = CLIP_SET === "neha" ? puppetInit() : null;
     const health = !explicit ? await fetch("/health").then((r) => r.json()).catch(() => null) : null;
     LIVE.provider = health?.avatar?.provider || null;
     const auto = !!health?.avatar?.ready;
     if (LIVE.provider === "simli" && !auto) setStatus(`Simli unavailable: ${health?.avatar?.note || "not ready"}`, false);
     // stream handshake and puppet load run together: the puppet is on screen within ~1 s, the stream
     // (best effort) joins when its WebRTC connection is up
-    const wantLive = CLIP_SET === "did" || ANAM, wantPuppet = CLIP_SET === "neha" || wantLive;
+    const wantLive = CLIP_SET === "did", wantPuppet = CLIP_SET === "neha" || wantLive;
     const [live, pup] = await Promise.all([wantLive ? liveInit().catch(() => false) : false, pupEarly || (wantPuppet ? puppetInit() : false)]);
-    // free tiers allow one live session at a time: if the stream could not start, retry quietly
-    // while the puppet carries the conversation, and switch over when a slot frees up
+    // a live stream can retry while the puppet carries the conversation
     // Simli (2026-12-01 owner "sahi nahi aa raha": "RATE LIMIT REACHED" - the plan's concurrent sessions were held by
     // tabs left open): retry every 20 s, up to 8 times, while the card is open; the puppet speaks meanwhile
-    if (wantLive && !live && !ANAM) {   // Anam (free-plan minutes): no quiet retries, the 2D face carries the call
+    if (wantLive && !live) {
       const simli = LIVE.provider === "simli", gap = simli ? 20000 : 15000, max = simli ? 8 : 2;
       let tries = 0;
       const again = async () => { if (LIVE.on || (!state.active && tries > 0)) return; if (state.closed) { setTimeout(again, gap); return; } tries++; const ok = await liveInit().catch(() => false); if (!ok && tries < max) setTimeout(again, gap); };
       setTimeout(again, gap);
-    }
-    // Anam: ONE retry after 4 s when the start timed out / the connection dropped (slow network, the free plan's
-    // single session slot still held by a tab just closed); a refused token (quota, auth) is not retried
-    if (wantLive && !live && ANAM && !/auth|401|403|quota|minutes|limit/i.test(LIVE.anamFailed || "")) {
-      setTimeout(() => { if (!LIVE.on && !LIVE.anam && !state.closed) liveInit().catch(() => false); }, 4000);   // never two at once
     }
     if (pup) return;
     // 2026-11-28 QA: the "neha" clip folder (prepared/clips_neha, also served as ?clips=neha_video) shows a DIFFERENT woman
@@ -6639,7 +6407,6 @@ void main() {
     + (state.ttsP ? "&p=" + encodeURIComponent(state.ttsP) : "");
   const ttsUrl = (text, emo, voice) => "/tts?text=" + encodeURIComponent(text) + ttsQ(emo, voice);
   function prefetchClip(text, emo, voice) {
-    if (ANAM_STREAM && LIVE.anam && LIVE.on && text && ttsAvailable()) { anamMp3Ok().then((ok) => { if (ok && LIVE.anam) anamJob(text, emo, voice); }); return; }   // Anam: fetch + decode now
     if (!ttsAvailable() || LIVE.on || !text || TTS_PREFETCH.has(text)) return;
     while (TTS_PREFETCH.size >= TTS_PREFETCH_MAX) TTS_PREFETCH.delete(TTS_PREFETCH.values().next().value);
     TTS_PREFETCH.add(text);
@@ -6705,11 +6472,6 @@ void main() {
     } catch (e) { return false; }
   }
   async function sayBackchannel(text, voice) {
-    if (ANAM_STREAM && LIVE.anam && LIVE.on) {        // Anam: "haan ji" on the live face (the answer joins its audio sequence)
-      if (!ttsAvailable() || !text || state.closed || state.interrupt || !state.busy || LIVE.talking) return;
-      const p = liveSay(text, undefined, voice).catch(() => {});
-      state.bcPlay = p; await p; return;
-    }
     if (!ttsAvailable() || LIVE.on || !text || state.closed || SPK.pending) return;   // never over a sentence
     if (state.interrupt || !state.busy) return;
     // The first sentence waits for this (at most BC_WAIT_MS) instead of cutting it: with the old yield the
@@ -6760,7 +6522,15 @@ void main() {
   /* track (optional): {heard: [chunks fully played], cut: chunk cut mid-way, pending: [chunks still queued]}.
      On an interrupt, state.barge keeps what the customer actually heard (sent with the next /chat) and what
      she was going to say (replayed when the interruption turns out to be nothing, see resumeBarge). */
-  async function speak(chunks, track) {
+  /* 2026-12-16: a question typed / tapped while she greets was answered on screen only: the greeting's loop and the reply's
+     loop ran together, and the greeting's next sentence took the speaker from the answer. SPEAK_RUN = the loop now running;
+     send() stops it and waits for its end before the new turn starts. */
+  let SPEAK_RUN = null;
+  function speak(chunks, track) {
+    const p = speakRun(chunks, track), q = SPEAK_RUN = p.catch(() => {}).then(() => { if (SPEAK_RUN === q) SPEAK_RUN = null; });
+    return p;
+  }
+  async function speakRun(chunks, track) {
     if (!chunks || !chunks.length) return;
     wave(true); stopMic();                                  // the turn recorder stops; the mic level + pre-roll ring keep running
     const watch = bargeWatch();                             // a customer talking over her still stops her
@@ -6805,6 +6575,7 @@ void main() {
     const track = { heard: b.heard.slice(), cut: null, pending: [] };   // a second cut still reports the whole reply
     await speak(chunks, track);
     state.busy = false;
+    if (state.queued) { const q = state.queued; state.queued = null; send(q); return; }
     if (state.active) listen();
   }
 
@@ -6817,11 +6588,15 @@ void main() {
   async function micStream() {
     if (MIC.stream && MIC.stream.active) return MIC.stream;
     if (MIC.opening) return MIC.opening;                       // start() asks at the call's first tap; listen() may ask too
+    if (MIC.blocked) throw MIC.blocked;                        // refused once: asked again only by a tap on the mic (micRetry)
     MIC.opening = micOpen().finally(() => { MIC.opening = null; });
     return MIC.opening;
   }
   async function micOpen() {
-    MIC.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: true } });
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(new Error("no mediaDevices"), { name: "NoMediaDevices" });   // http page, old in-app browser
+      MIC.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: true } });
+    } catch (e) { micRefused(e); throw e; }
     // ONE AudioContext for speaker and mic: creating one is a synchronous ~0.3-1.3 s audio-device start on the main
     // thread, and the second one landed mid-greeting (QA v6 probe: 1.9 s blocks, lips frozen)
     MIC.actx = MIC.actx || ensureActx();
@@ -6945,12 +6720,39 @@ void main() {
     const l = document.getElementById("earlbl");
     if (l) l.textContent = document.body.classList.contains("hearing") ? "Aawaz aa rahi hai…" : "Neha sun rahi hai — boliye";
   }
-  function earMicOff() {
+  function earMicOff(asking) {
     document.body.classList.add("micoff"); document.body.classList.remove("hearing");
     const l = document.getElementById("earlbl");
-    if (l) l.textContent = (MIC.err === "NotAllowedError" || MIC.err === "SecurityError")
-      ? "Mic band hai — address bar mein 🔒 dabaiye → Microphone → Allow, phir page reload kijiye"
-      : "Mic nahi mil raha — mic lagaiye ya neeche type kijiye";
+    if (l) l.textContent = asking === true ? "Mic khul raha hai — “Allow” dabaiye" : "Mic band hai — mic button dabaiye";
+  }
+  /* 2026-12-16 owner: the mic button is never dead. Whatever stops the mic lands here: typing goes on, one chat line says what to
+     do (once per failure), and the next tap on the mic tries again (micRetry). */
+  function micRefused(e) { MIC.blocked = e && e.name ? e : { name: "Error" }; MIC.err = MIC.blocked.name; earMicOff(); }
+  function micHelp() {
+    const b = MIC.blocked; if (!b || MIC.told === b || !state.active) return;
+    MIC.told = b;
+    const n = b.name, ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const t = n === "NotAllowedError" && /dismiss/i.test(b.message || "") ? "Mic ke liye permission chahiye. Mic button dobara dabaiye aur “Allow” chuniye. Ya yahin type karke poochiye."
+      : n === "NotAllowedError" || n === "SecurityError" ? "Mic ki permission band hai. " + (ios ? "Address bar mein “aA” → Website Settings → Microphone → Allow" : "Address bar mein 🔒 dabaiye → Permissions → Microphone → Allow") + " kijiye, phir mic button dobara dabaiye. Tab tak yahin type karke poochiye."
+      : n === "NotFoundError" || n === "OverconstrainedError" ? "Is device par mic nahi mila. Mic ya headset lagakar mic button dobara dabaiye. Ya yahin type karke poochiye."
+      : n === "NotReadableError" || n === "AbortError" ? "Mic abhi kisi aur app ya call mein lagta hai. Use band karke mic button dobara dabaiye. Ya yahin type karke poochiye."
+      : n === "NoMediaDevices" ? "Is page par mic nahi khul sakta. Website ko Chrome ya Safari mein https wale link se kholiye. Ya yahin type karke poochiye, main jawab dungi."
+      : "Aapki awaaz abhi pahunch nahi rahi. Thodi der mein mic button dobara dabaiye. Ya yahin type karke poochiye.";
+    for (const o of document.querySelectorAll("#log .michelp")) o.remove();
+    add(t, "bc michelp");
+  }
+  async function micRetry() {
+    MIC.blocked = MIC.told = null;
+    const p = micStream(); earMicOff(true);                      // pill: "Allow dabaiye" while the browser asks
+    try { await p; } catch (e) { if (!MIC.blocked) micRefused(e); earMicOff(); micHelp(); return; }
+    if (state.closed || !state.active) { try { MIC.stream.getTracks().forEach((t) => t.stop()); } catch (e) {} MIC.stream = null; return; }
+    MIC.err = null; MIC.ok = null; MIC.srFails = 0; state.muted = false;
+    $("mic").classList.remove("muted"); document.body.classList.remove("micoff", "muted"); $("composer").classList.remove("text");
+    for (const o of document.querySelectorAll("#log .michelp")) o.remove();
+    const l = document.getElementById("earlbl"); if (l) l.textContent = "Neha sun rahi hai — boliye";
+    if (document.body.classList.contains("speaking")) interrupt();
+    if (S2SX.want && !S2SX.on && !S2SX.p) { S2SX.failed = false; if (await s2sBoot()) setStatus("listening", true); }   // the voice call could not start without a mic: now it can
+    else listen();
   }
   function meter(v) {
     const w = $("wave");
@@ -7356,10 +7158,11 @@ void main() {
   }
 
   async function listen() {
-    if (S2SX.on || S2SX.p) return;                                    // speech-to-speech (s2s.js) owns the mic
+    if (S2SX.on || S2SX.p) return;                                   // S2S owns the mic
     // the request form does NOT close the mic: Neha says "details bhar dijiye, ya mujhe bol kar bata dijiye" and the
     // server takes spoken details while it is open (2026-11-14 voice test: a question after the form opened went unheard)
     if (!state.active || state.closed || state.muted || state.busy || state.listening) return;
+    if (MIC.blocked) return micHelp();
     if ($("composer").classList.contains("text")) return;            // keyboard mode: no open mic
     if (document.hidden) { state.rearm = true; return; }              // background tab: no open mic; re-armed on visibilitychange
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -7369,9 +7172,11 @@ void main() {
     if (MIC.ok !== false) {
       state.listening = true;
       if (await listenVad()) return;
-      state.listening = false; MIC.ok = false; MIC.sttRetryAt = 0;    // mic denied or no recorder: browser recogniser
+      state.listening = false;
+      if (MIC.blocked) return micHelp();                              // no mic: the browser recogniser would not get one either
+      MIC.ok = false; MIC.sttRetryAt = 0;                             // no recorder: browser recogniser
     }
-    if (!SR) { $("txt").focus(); $("composer").classList.add("text"); add("Mic available nahi hai — neeche type karke poochiye.", "bc"); return; }
+    if (!SR) { micRefused({ name: "NoVoice" }); micHelp(); return; }
     const rec = new SR();
     rec.lang = "en-IN"; rec.continuous = false; rec.interimResults = true;
     state.rec = rec; state.listening = true;
@@ -7389,8 +7194,7 @@ void main() {
     };
     rec.onerror = (e) => {
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-        denied = true; state.muted = true; $("mic").classList.add("muted"); document.body.classList.add("muted");
-        add("Mic permission nahi mili — neeche type karke poochiye.", "bc"); $("composer").classList.add("text"); $("txt").focus();
+        denied = true; micRefused({ name: "NotAllowedError" }); micHelp();
       } else if (e.error === "network" || e.error === "audio-capture" || e.error === "language-not-supported") {
         // 2026-11-30 audit: a recogniser that cannot reach its service (Brave, Edge without the Google backend,
         // offline) failed every 300 ms forever with the mic icon flickering. Back off, then offer typing.
@@ -7408,7 +7212,7 @@ void main() {
       if (failed && MIC.srFails >= 4) {
         // /stt may be back by now (its retry window): one more go through listen() before typing-only
         if (MIC.sttRetryAt && !MIC.err) { MIC.srFails = 0; setTimeout(listen, Math.max(300, MIC.sttRetryAt - Date.now())); return; }
-        $("composer").classList.add("text"); add("Awaaz pahunch nahi rahi — neeche type karke poochiye.", "bc"); return;
+        micRefused({ name: "NoVoice" }); micHelp(); return;
       }
       // nothing heard: keep the mic open (hands-free) unless muted / denied / typing
       if (state.handsFree && !state.muted && !denied) setTimeout(listen, failed ? 1000 * MIC.srFails : 300);
@@ -7483,13 +7287,12 @@ void main() {
   /* user taps the avatar while she talks (or talks over her): cut the current clip (local, Simli or browser
      voice), drop the rest of the reply (its /chat stream too) and listen */
   function interrupt() {
-    if (S2SX.on && S2SX.api && S2SX.api.cut()) return;              // S2S: her realtime answer stops (model, Anam, speaker)
+    if (S2SX.on && S2SX.api && S2SX.api.cut()) return;              // S2S: her realtime answer stops (model and speaker)
     state.interrupt = true;
     try { if (state.audio) { state.audio.pause(); state.audio.removeAttribute("src"); state.audio.load(); } } catch (e) {}  // also stops the download
     spkDuck(1);                                   // the next clip plays at full volume
     if (SPK.pending) SPK.pending(true);          // load() cancels the queued "pause" event, so resolve the clip's promise here
     try { LIVE.simli && LIVE.simli.clearBuffer(); } catch (e) {}
-    try { if (LIVE.anam) { LIVE.anam.interrupt(); anamReset(); if (LIVE.waiting) { const w = LIVE.waiting; LIVE.waiting = null; w(); } } } catch (e) {}
     try { speechSynthesis.cancel(); } catch (e) {}
     if (LIVE.waiting) { const w = LIVE.waiting; LIVE.waiting = null; w(); }
     // 2026-11-28: the old reply's /chat stream kept running after a cut (busy stayed on, captions kept filling)
@@ -7719,6 +7522,10 @@ void main() {
   $("lf-x").addEventListener("click", closeForm);
 
   async function send(text) {
+    if (text && SPEAK_RUN && !state.busy) {                // her own line (greeting, thank-you) is still playing: it ends first
+      const run = SPEAK_RUN; state.busy = true; interrupt();
+      await run; state.interrupt = false; state.cutAt = 0; state.busy = false;
+    }
     if (S2SX.on && S2SX.api && text) { add(text, "user"); S2SX.api.sendText(text); return; }   // typed: into the realtime call
     if (LAM.inst && LAM.inst.setReaction && /(^|\s)(haan|haanji|han|ha|ji|yes|yeah|ok|okay|theek|thik|sure|bilkul)([\s.,!?]|$)/i.test(text)) LAM.inst.setReaction("nod", 1, 400);   // a yes: she nods
     if (!state.sid || state.busy || !text) return;
@@ -7870,7 +7677,6 @@ void main() {
     try { speechSynthesis.cancel(); } catch (e) {}
     microMotionStop();
     if (LIVE.simli) liveTeardown().catch(() => {});   // a closed card frees its Simli session (the plan allows few at once)
-    if (LIVE.anam) liveTeardown().catch(() => {});    // ... and its Anam session (free plan: one at a time, minutes count)
     if (S2SX.api) { S2SX.api.stop(); S2SX.api = null; S2SX.on = false; }   // ... and the realtime call (billed per minute)
   }
   function resumeCard() {
@@ -7917,8 +7723,8 @@ void main() {
       $("brand").textContent = p.company;
       $("pitch").textContent = service
         ? "Talk to a service advisor on video. Ask about car service, repair costs, pickup or a workshop near you."
-        : "Talk to a real sales consultant on video. Ask about price, offers or a test drive.";
-      document.querySelector(".note").firstChild.textContent = (service ? "AI service advisor" : "AI sales consultant") + ". Yeh baat-cheet record hoti hai — say \"human\" any time for a call back.";
+        : SPLIT_UI ? "Neha se video par baat kijiye: gaadi ki price, offers, service ya test drive." : "Talk to a real sales consultant on video. Ask about price, offers or a test drive.";
+      document.querySelector(".note").firstChild.textContent = SPLIT_UI ? "AI assistant. Baat-cheet record hoti hai. Call back ke liye “human” bolein." : (service ? "AI service advisor" : "AI sales consultant") + ". Yeh baat-cheet record hoti hai — say \"human\" any time for a call back.";
     } catch (e) { /* keep defaults */ }
   })();
 
@@ -7954,8 +7760,8 @@ void main() {
         s = await r.json();
       }
       state.sid = s.session_id;
-      if (S2SX.want) s2sBoot();                      // speech-to-speech: the realtime call connects during the greeting
-      else rtOpen();                                 // streaming STT socket: ready (~1-2 s) by the end of the greeting
+      if (S2SX.want) s2sBoot();                    // speech-to-speech: the realtime call connects during the greeting
+      else rtOpen();                               // streaming STT socket: ready (~1-2 s) by the end of the greeting
       // ONE voice per conversation: the server locked it at /session; every clip of this call asks for it (ttsQ)
       // and the browser's own voice is never used while it is set (say() below)
       state.ttsP = (s.tts && s.tts.provider) || null;
@@ -7988,7 +7794,7 @@ void main() {
      uses the card's own face, captions and mic through these hooks. Any failure: the chained pipeline, silently. */
   function s2sBoot() {
     const p = S2SX.p = import("/s2s.js")
-      .then((m) => m.start({ state, LIVE, MIC, PUP, $, q, add, setStatus, showPage, showActions, dial: initiatePhoneCall, sayFixed: s2sSayFixed, lam: !!LAM.want, react, wave, mouthFake, mouthLive, heard: hearUser, typing, micStream, ensureActx, anamUnmute, fv2: FV2.on ? FV2API : null,
+      .then((m) => m.start({ state, MIC, PUP, $, q, add, setStatus, showPage, showActions, dial: initiatePhoneCall, sayFixed: s2sSayFixed, sayLib: s2sSayLib, libOn: () => LIBSAY.on, libStop: () => { LIBSAY.n++; LIBSAY.on = false; document.body.classList.remove("speaking"); const a = state.audio; try { if (a) { a.pause(); a.removeAttribute("src"); a.load(); } } catch (e) {} if (SPK.pending) SPK.pending(true); tvStop(); }, lam: !!LAM.want, react, wave, mouthFake, mouthLive, heard: hearUser, typing, micStream, ensureActx, fv2: FV2.on ? FV2API : null,
         lost: () => { if (S2SX.api) { S2SX.api = null; S2SX.on = false; s2sFallback(); } } }))
       .then((api) => { if (S2SX.p !== p || !state.active) { if (api) api.stop(); return false; } S2SX.api = api || null; S2SX.on = !!api; return !!api; })
       .catch((e) => { console.warn("[s2s] off, chained card:", String((e && e.message) || e).slice(0, 160)); return false; })
@@ -7997,12 +7803,25 @@ void main() {
   }
   /* 2026-12-10 owner "MuseTalk ke reactions sab ke clip bana": a fixed line the S2S tools return (the location dial
      confirmation) is spoken by the card itself when a pre-rendered MuseTalk video of it exists, so the face shows the
-     real lip-sync; the realtime model stays quiet for that turn (s2s.js). 2D face only (not over Anam). */
+     real lip-sync; the realtime model stays quiet for that turn (s2s.js). 2D face only. */
   function s2sSayFixed(text) {
     if (!text || LIVE.on || !PUP.on || state.closed || !ttsAvailable() || !TV.index || !TV.index[tvNorm(text)]) return false;
     add(text, "bot"); setStatus("speaking", true);
     playClip(text).then(() => { if (!state.closed) setStatus("listening", true); });
     return true;
+  }
+  /* 2026-12-12: a whole fixed answer HeyGen filmed her saying (split_hg.js, hg_lib.json): the card speaks it sentence by
+     sentence with that take and the realtime model stays quiet this turn. Speaking over her stops it (s2s.js speech_started). */
+  const LIBSAY = { on: false, n: 0 };
+  function s2sSayLib(answer, asked) {
+    const hg = window.__hhHG, ch = hg && hg.lib && hg.lib(answer, asked);
+    if (!ch || LIVE.on || !PUP.on || state.closed || !ttsAvailable() || !$("stage").classList.contains("hgon")) return null;
+    const n = ++LIBSAY.n; LIBSAY.on = true; add(ch.join(" "), "bot"); setStatus("speaking", true); document.body.classList.add("speaking");
+    (async () => {
+      for (const t of ch) { await playClip(t); if (n !== LIBSAY.n || state.interrupt || state.closed) break; }
+      if (n !== LIBSAY.n) return; LIBSAY.on = false; state.interrupt = false; document.body.classList.remove("speaking"); if (!state.closed) setStatus("listening", true);
+    })();
+    return ch.join(" ");
   }
   function s2sFallback() {
     S2SX.failed = true; S2SX.on = false;
@@ -8010,6 +7829,18 @@ void main() {
     rtOpen();
     if (!state.busy && !document.body.classList.contains("speaking")) setTimeout(listen, 100);
   }
+  /* web/popup.js (request form beside the card): what it may use of the card. after(): her thank-you, never over her own voice */
+  window.__hhCard = { sid: () => state.sid, toHost: postToHost, trusted: fromTrustedOrigin, hosted: window.parent !== window && !!HOST_ORIGIN,
+    rt: () => !!(S2SX.on && S2SX.api),
+    booked(d) { if (!S2SX.on || !S2SX.api || !S2SX.api.note) return; S2SX.api.cut(); setTimeout(() => S2SX.api && S2SX.api.note("The booking request on the screen form is now saved and sent. Ask for nothing more, not even a day or time, and do not call book_request. Say exactly one short warm line in the customer's language: the request is sent, the team will call on " + d.number.slice(0, 5) + " " + d.number.slice(5) + "."), 350); },
+    note(t) { if (S2SX.on && S2SX.api && S2SX.api.note) S2SX.api.note(t, false); },
+    async after(d) {
+      add(d.say, "bot");
+      if (S2SX.on && S2SX.api) { if (S2SX.api.note) S2SX.api.note("The customer just sent the request form on the screen; it is saved. Do not ask for those details again. Thank them in one short line."); return; }
+      if (state.busy || document.body.classList.contains("speaking") || state.closed) return;
+      await speak([{ text: d.say, emotion: "warm", face: "enthusiastic", voice: d.voice || state.voice || undefined }]);
+      if (state.active && !state.busy) listen();
+    } };
   window.__hhS2SX = S2SX;   // dev/test handle
   $("go").onclick = start;
   // Opened from the launcher: greet at once. Without any user activation in this frame yet (iOS Safari does not
@@ -8019,18 +7850,20 @@ void main() {
   // mic button = mute / unmute the always-open mic. While she is speaking a tap means "ruko, meri suno": it cuts
   // her off and listens (owner 2026-12-07: the tap muted the mic instead, she talked on and nothing was heard)
   $("mic").onclick = () => {
+    if (MIC.blocked) return void micRetry();
+    if (MIC.opening) return earMicOff(true);                  // the browser is asking right now: the pill says what to press
     if (!state.muted && document.body.classList.contains("speaking")) { interrupt(); setStatus("listening", true); return; }
     state.muted = !state.muted;
     $("mic").classList.toggle("muted", state.muted); document.body.classList.toggle("muted", state.muted);
     if (S2SX.api) S2SX.api.mute(state.muted);       // S2S: the realtime call's mic track
-    if (state.muted) { stopMic(); setStatus("mic off", true); } else { setStatus("ready", true); listen(); }
+    if (state.muted) { stopMic(); setStatus("mic off", true); } else { setStatus(S2SX.on ? "listening" : "ready", true); listen(); }
   };
   $("stage").addEventListener("click", () => { if (document.body.classList.contains("speaking")) interrupt(); });
   $("send").onclick = () => {
     const t = $("txt").value.trim();
     if (!t) return;
     $("txt").value = "";
-    if (state.busy) {            // she is still answering: cut her off (like a tap on her face) and send this next
+    if (state.busy) { // the local pipeline queues while it speaks
       state.queued = t;
       if (document.body.classList.contains("speaking")) interrupt();
       return;
@@ -8055,24 +7888,17 @@ void main() {
     if (d.type === "hhbot:ctx" && d.ctx) ctx = d.ctx;
     if (d.type === "hhbot:close") pauseCard();
     if (d.type === "hhbot:open") resumeCard();
-    if (d.type === "hhbot:open" && ANAM_WARM && !state.active) { anamUnmute(); start(); }   // pre-warmed Anam card: the visitor opened it now
     if (d.type === "hhbot:open" && document.body.classList.contains("mini")) setSize(false); // re-opened from the launcher: full card
     if (d.type === "hhbot:size") setSize(d.size === "mini", false);   // the launcher shrank the card (phone: page scrolled, site form)
     if (d.type === "hhbot:siteform_result" && SITE.report) SITE.report(d);
   });
-  if (ANAM_WARM) postToHost({ type: "hhbot:warm_ready" });   // a click that came before this listener existed is replayed
   /* background tab: the open mic and the idle motion stop; when the tab is back the mic re-arms (hands-free) */
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       if (state.listening) state.rearm = true;
       stopMic(); microMotionStop();
-      if (LIVE.on && LIVE.anam) { LIVE.awayLive = true; LIVE.awayAt = Date.now(); }   // Anam on when the page went away (dialer)
     } else {
       if (!state.closed) microMotionStart();
-      // 2026-12-10 (phone, back from the dialer): Android drops the WebRTC stream of a page in the background and Anam then
-      // closes the session (CLOSED_BY_ENGINE after ~15 s); the card stayed on the 2D face for the rest of the call. Start
-      // Anam again on return (at most 3 times a call; a refused token, e.g. minutes used up, is not retried).
-      if (LIVE.awayLive) { LIVE.awayLive = false; LIVE.backAt = Date.now(); anamResume(); }
       // 2026-12-10 (phone, back from the dialer): Android had dropped the videos' data (readyState 0) -> the face showed a
       // blank plate. Reload and restart the ones that lost it.
       for (const v of document.querySelectorAll("#stage video")) {

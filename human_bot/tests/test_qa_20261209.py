@@ -176,7 +176,7 @@ class Flows(unittest.TestCase):
         self.assertIn("Dwarka", out[0].line)
 
     def test_yes_to_a_call_offer_starts_the_callback(self):
-        for first in ("offers kya hain", "Fortuner ki EMI", "kitna waiting hai", "strong hybrid canteen mein kitna hai"):
+        for first in ("offers kya hain", "Fortuner ki EMI 5 saal", "kitna waiting hai", "strong hybrid canteen mein kitna hai"):
             s, out = talk(first, "haan", "9876543210", "Ramesh", "haan")
             self.assertEqual(out[1].kind, "callback_phone", first)
             self.assertEqual(out[4].kind, "callback_filed", first)
@@ -379,13 +379,14 @@ class OffersAndEmi(unittest.TestCase):
         self.assertIn("Hyryder", r.line)                     # no longer cut off after four
         self.assertNotIn("free fuel", r.line)                # the stale "This August" row is hidden
         _, out = talk("offers kya hain", "Taisor")
-        self.assertIn("45,000", out[1].line)
-        self.assertIn("koi alag offer listed nahi", talk("Glanza pe offer hai?")[1][0].line)
+        self.assertIn("1 lakh tak", out[1].line)              # site offers re-read 2026-12-15 (was 45,000)
+        self.assertIn("year-end benefits", talk("Glanza pe offer hai?")[1][0].line)
+        self.assertIn("koi alag offer listed nahi", talk("Camry pe offer hai?")[1][0].line)
 
     def test_down_payment_amount_is_not_the_loan(self):
         r = talk("Hycross VX hybrid ki EMI 5 lakh down payment")[1][0]
         self.assertIn("21.76 lakh", r.line)
-        self.assertIn("43,800", r.line)
+        self.assertIn("44,100", r.line)
 
     def test_emi_follow_ups_keep_the_car_and_variant(self):
         _, out = talk("Hycross VX hybrid", "EMI kitni banegi", "7 saal ki", "5 lakh down payment ho toh")

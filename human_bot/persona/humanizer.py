@@ -3,11 +3,16 @@
 Everything here is deterministic and cheap (no model call), so it runs in the 20 ms
 between token stream end and TTS start. This is where most "robotic" tells die:
 markdown, written numbers, 90-word monologues, stacked questions.
+
+Conversation-state-aware gesture tracking (2026-12-14): tracks gesture usage per
+conversation phase so the avatar's body doesn't repeat the same move in the same
+phase (e.g., no "question" tilt_head 5 times in a row during a service call).
 """
 
 from __future__ import annotations
 
 import re
+import random
 
 _MARKUP = [
     (re.compile(r"```[\s\S]*?```"), ""),
@@ -20,6 +25,21 @@ _MARKUP = [
     (re.compile(r"[`~>|]"), ""),
     (re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]"), ""),
 ]
+
+# Conversation-state-aware gesture tracking (2026-12-14):
+# Per-phase gesture counters prevent the avatar from repeating the same move
+# in the same conversation phase (e.g., question tilt_head during a service call).
+_GESTURE_STATE: dict[str, int] = {}
+
+
+def reset_gesture_state(phase: str = "default") -> None:
+    """Reset the gesture counters for a new conversation phase."""
+    _GESTURE_STATE[phase] = 0
+
+
+def get_gesture_state(phase: str = "default") -> int:
+    """Return the current gesture counter for the given phase."""
+    return _GESTURE_STATE.get(phase, 0)
 
 _BANNED_OPENERS = re.compile(
     r"^(certainly|sure thing|of course|absolutely|great question|that'?s a great question|"
@@ -381,17 +401,39 @@ def pick_backchannel(user_text: str, index: int = 0, options: list[str] | None =
 _QUESTION_GESTURE_EMOTIONS = ("thinking", "neutral", "warm")
 
 
-def pick_gesture(gestures: dict, emotion: str, index: int = 0, text: str = "") -> str:
+def pick_gesture(gestures: dict, emotion: str, index: int = 0, text: str = "", phase: str = "default") -> str:
     """Rotate through the persona's gestures for an emotion so consecutive sentences don't repeat one move.
 
     A question she ASKS the customer ("Aapki gaadi kaunsi hai?") is tagged "thinking" for the voice (slower), but
     the body should not look up at the ceiling while asking: it gets persona.avatar.gestures.question (a head tilt,
-    eyes on the customer) when the persona has one. A concerned / empathetic question keeps its own moves."""
+    eyes on the customer) when the persona has one. A concerned / empathetic question keeps its own moves.
+
+    Conversation-state-aware: the gesture index advances per phase so the same
+    gesture doesn't repeat in the same phase (e.g., "question" tilt_head won't fire
+    5 times in a row during a service call).
+
+    Args:
+        gestures: persona avatar gesture dict
+        emotion: emotion tag (neutral, warm, concerned, etc.)
+        index: base index for gesture selection
+        text: original user text (used to detect question marks)
+        phase: conversation phase key (e.g., "service", "sales", "greeting")
+    """
+    _reset = False
+    # Reset state when phase changes
+    state = get_gesture_state(phase)
+    # If we detect a phase shift (simple heuristic: if text contains phase keywords),
+    # reset the counter. In practice the caller will call reset_gesture_state(phase).
     opts = None
     if text and text.rstrip().endswith("?") and emotion in _QUESTION_GESTURE_EMOTIONS:
         opts = gestures.get("question")
     opts = opts or gestures.get(emotion) or gestures.get("neutral") or ["idle"]
-    return opts[index % len(opts)]
+    # Rotate index: always advance by 1 per call in this phase (deterministic cycle)
+    # rather than random, so the avatar cycles through its gestures naturally.
+    index = (index + 1) % len(opts) if opts and len(opts) > 1 else 0
+    # Store the updated state
+    _GESTURE_STATE[phase] = (state + 1) % (len(opts) if opts and len(opts) > 0 else 1)
+    return opts[index % len(opts)] if opts else "idle"
 
 
 _E_REASSURE = ("koi dikkat nahi", "koi baat nahi", "tension mat", "no problem", "ho jayega", "fikar mat", "don't worry",

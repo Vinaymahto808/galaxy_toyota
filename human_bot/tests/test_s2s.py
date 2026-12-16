@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 BOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BOT))
@@ -35,6 +36,7 @@ class S2S(unittest.TestCase):
         import app  # noqa: PLC0415
         cls.app = app
         T.LEADS = Path(tempfile.mkdtemp()) / "leads.jsonl"
+        app.STORE = None                              # /end must not save a test talk among the real conversations
 
     def call(self, method, body):
         app, out = self.app, []
@@ -83,6 +85,14 @@ class S2S(unittest.TestCase):
         self.assertIn("Do not greet again", ins)
         self.assertNotIn("34.76", ins)                            # no figures in the prompt: facts come from the tool
 
+    def test_voice_prompt_has_the_reaction_rules(self):
+        from persona.prompting import REACTION_RULES  # noqa: PLC0415
+        ins = rt_voice.s2s_instructions({"display_name": "Neha", "company": "Galaxy Toyota"}, ["Toyota Fortuner"])
+        self.assertEqual(ins.count(REACTION_RULES), 1)
+        self.assertIn("You cannot see the customer", ins)          # the card sends no customer video
+        self.assertIn("say you are the AI assistant", ins)
+        self.assertIn("Never open with filler", ins)               # owner 2026-12-08 still holds
+
     def test_s2s_mint_needs_a_live_session(self):
         code, obj = self.call("_rt_session", {"session_id": "nope", "mode": "s2s"})
         self.assertEqual(code, 404)
@@ -120,6 +130,37 @@ class S2S(unittest.TestCase):
                                            "arguments": {"question": "uski price kya hai"}})
         self.assertIn("Hycross", obj["answer"])
 
+    def test_caption_corrects_a_misheard_car(self):
+        ask = lambda q, heard: self.call("_rt_tool", {"session_id": self.session().id, "name": "toyota_answer",
+                                                       "arguments": {"question": q}, "heard": heard})[1]["answer"]
+        self.assertEqual(ask("Fortuner par koi offer chal raha hai?", "Taisor par koi offer chal raha hai kya?"),
+                         ask("Taisor par koi offer chal raha hai?", ""))
+        self.assertIn("Fortuner", ask("Fortuner ki price kya hai?", "uski price kya hai"))        # no car in the caption
+        self.assertIn("Fortuner", ask("Fortuner ki price kya hai?", "Fortuner ya Glanza ki price"))   # two: not a correction
+
+    def test_late_caption_recheck(self):
+        ask = lambda heard: self.call("_rt_tool", {"session_id": self.session().id, "name": "toyota_answer", "recheck": True,
+                                                    "arguments": {"question": "Fortuner par koi offer hai?"}, "heard": heard})[1]
+        self.assertEqual(ask("Fortuner par koi offer hai?")["corrected"], "")       # the caption agrees: nothing to say again
+        self.assertIn("Taisor", ask("Taisor par koi offer hai?")["corrected"])
+
+    def test_unknown_spelling_takes_the_captions_car(self):
+        s = self.session()
+        def ask(q, heard="", **kw):
+            return self.call("_rt_tool", {"session_id": s.id, "name": "toyota_answer", "arguments": {"question": q}, "heard": heard, **kw})[1]
+        ask("Innova Hycross ki price")
+        self.assertIn("Taisor", ask("Taizor par koi offer hai?")["answer"])
+        ask("Innova Hycross ki price")
+        self.assertIn("Taisor", ask("Thaijar par koi offer hai?", "Taisor par koi offer hai?", recheck=True)["corrected"])
+        ask("Innova Hycross ki price")
+        self.assertEqual(ask("uska mileage", "Innova Hycross ka mileage", recheck=True)["corrected"], "")
+
+    def test_follow_up_question_keeps_the_cars_page(self):
+        s = self.session()
+        self.call("_rt_tool", {"session_id": s.id, "name": "toyota_answer", "arguments": {"question": "Innova Hycross ki price"}})
+        nav = self.call("_rt_turn", {"session_id": s.id, "role": "user", "text": "Uska mileage kitna hai?"})[1].get("navigate")
+        self.assertIn("hycross", nav["path"])
+
     def test_toyota_answer_english(self):
         code, obj = self.call("_rt_tool", {"session_id": self.session().id, "name": "toyota_answer",
                                            "arguments": {"question": "What is the price of the Glanza?"}})
@@ -141,15 +182,57 @@ class S2S(unittest.TestCase):
 
     def test_book_request_files_a_lead_like_the_flows(self):
         s = self.session()
-        code, obj = self.call("_rt_tool", {"session_id": s.id, "name": "book_request", "arguments": json.dumps(
-            {"kind": "test_drive", "name": "Priya", "phone": "98111 22233", "model": "Fortuner", "when": "Saturday"})})
-        self.assertTrue(obj["ok"])
+        def say(role, text):
+            self.call("_rt_turn", {"session_id": s.id, "role": role, "text": text})
+            return self.call("_popup", {"session_id": s.id, "text": text, "opened": "", "rt": True})[1] if role == "user" else None
+        ask = {"session_id": s.id, "name": "book_request", "arguments": json.dumps(
+            {"kind": "test_drive", "name": "Priya", "phone": "98111 22233", "model": "Fortuner", "showroom": "Dwarka", "when": "Saturday"})}
+        had = T.LEADS.exists() and T.LEADS.read_text(encoding="utf-8")
+        say("user", "Fortuner ki test drive karni hai, Saturday ko")
+        code, obj = self.call("_rt_tool", ask)        # 2026-12-16: refused until everything was read back and confirmed
+        self.assertEqual((code, obj["ok"], obj["reason"]), (200, False, "not_read_back"))
+        say("assistant", obj["say"])
+        self.assertEqual(say("user", "haan sahi hai")["open"]["prefill"],
+                         {"name": "Priya", "phone": "9811122233", "model": "Fortuner", "place": "Dwarka", "want": "test_drive", "when": "saturday"})
+        code, obj = self.call("_rt_tool", ask)
+        self.assertTrue(obj["ok"] and obj["form_opened"])
+        self.assertEqual(T.LEADS.exists() and T.LEADS.read_text(encoding="utf-8"), had)
+        self.call("_rt_turn", {"session_id": s.id, "role": "user", "text": "bhej do"})
+        code, obj = self.call("_rt_tool", ask)
+        self.assertTrue(obj["ok"] and obj["filed"])
         rec = json.loads(T.LEADS.read_text(encoding="utf-8").splitlines()[-1])
         self.assertEqual((rec["type"], rec["phone"], rec["model"], rec["session"], rec["via"]),
                          ("test_drive", "9811122233", "Toyota Fortuner", s.id, "realtime"))
         code, obj = self.call("_rt_tool", {"session_id": s.id, "name": "book_request",
                                            "arguments": {"kind": "service", "name": "A", "phone": "12345"}})
         self.assertFalse(obj["ok"])
+
+    def test_end_files_the_confirmed_form_once(self):
+        """POST /end (also the page's sendBeacon) while the filled form is still open."""
+        import threading  # noqa: PLC0415
+        import urllib.error  # noqa: PLC0415
+        import urllib.request  # noqa: PLC0415
+        s = self.session()
+        ask = {"session_id": s.id, "name": "book_request", "arguments": {
+            "kind": "test_drive", "name": "Asha", "phone": "9811122244", "model": "Glanza", "showroom": "Dwarka"}}
+        s.transcript += [{"role": "user", "text": "Glanza ki test drive", "t": 0},
+                         {"role": "assistant", "text": self.call("_rt_tool", ask)[1].get("say") or "Glanza ki test drive, Asha ji", "t": 0}]
+        s.transcript.append({"role": "assistant", "text": "Asha ji, Glanza ki test drive, Dwarka showroom, number 98111 22244. Kya ye details sahi hain?", "t": 0})
+        s.transcript.append({"role": "user", "text": "haan", "t": 0})
+        self.assertTrue(self.call("_rt_tool", ask)[1]["form_opened"])
+        srv = self.app.ThreadingHTTPServer(("127.0.0.1", 0), self.app.Handler)
+        srv.persona = self.app.PERSONAS["galaxy-toyota"]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        codes = []
+        for _ in range(2):
+            try:
+                codes.append(urllib.request.urlopen(f"http://127.0.0.1:{srv.server_port}/end", json.dumps({"session_id": s.id}).encode(), timeout=10).status)
+            except urllib.error.HTTPError as ex:
+                codes.append(ex.code)
+        srv.shutdown(); srv.server_close()
+        self.assertEqual(codes, [200, 404])
+        mine = [r for r in map(json.loads, T.LEADS.read_text(encoding="utf-8").splitlines()) if r["session"] == s.id]
+        self.assertEqual([(r["via"], r["name"], r["showroom"]) for r in mine], [("popup_auto", "Asha", "Dwarka")])
 
     # ---- transcript
     def test_turns_join_the_transcript(self):
@@ -162,23 +245,37 @@ class S2S(unittest.TestCase):
         self.assertEqual(self.call("_rt_turn", {"session_id": s.id, "role": "system", "text": "x"})[0], 400)
         self.assertEqual(self.call("_rt_turn", {"session_id": "nope", "role": "user", "text": "x"})[0], 404)
 
+    def test_s2s_user_turn_returns_the_crawled_page_to_the_widget(self):
+        s = self.session()
+        results = [{"url": "https://www.galaxytoyota.in/ownership-benefits#data",
+                    "title": "Toyota Ownership Benefits", "heading": "Genuine Accessories", "page_type": "page"}]
+        with mock.patch.object(self.app, "topic_page", return_value=None), mock.patch.object(self.app, "retrieve", return_value=results):
+            code, out = self.call("_rt_turn", {"session_id": s.id, "role": "user",
+                                                "text": "Toyota genuine accessories details"})
+        self.assertEqual(code, 200)
+        self.assertEqual(out["navigate"]["path"], "/ownership-benefits")
+
     # ---- default switch + page wiring
     def test_default_substitution_and_hooks(self):
         app = (BOT / "server" / "app.py").read_text(encoding="utf-8")
         self.assertIn("""body.replace(b'/*S2S_DEFAULT*/""', b'"1"')""", app)
-        self.assertIn('os.getenv("HUMAN_BOT_S2S")', app)
+        self.assertIn('os.getenv("HUMAN_BOT_S2S", "1")', app)            # on unless HUMAN_BOT_S2S=0
         page = (BOT / "web" / "embed.html").read_text(encoding="utf-8")
         self.assertIn('const SD = /*S2S_DEFAULT*/"";', page)
         self.assertIn('import("/s2s.js")', page)
         self.assertIn("if (S2SX.on || S2SX.p) return;", page)            # the chained mic stays off in S2S mode
         js = (BOT / "web" / "s2s.js").read_text(encoding="utf-8")
         self.assertIn('mode: "s2s"', js)
-        self.assertIn("LIVE.anam.sendChunk", js)
+        self.assertIn('const { state, MIC, $ } = H;', js)
+        self.assertIn("if (S.el) S.el.muted = false;", js)
+        self.assertNotIn("anam", js.lower())
+        self.assertNotIn("AudioWorklet", js)
         self.assertIn('"/rt/turn"', js)
         self.assertNotIn("api_key", js.lower())
         ps = (BOT.parent / "run_toyota.ps1").read_bytes()
         self.assertTrue(ps.startswith(b"\xef\xbb\xbf"))                  # the launcher keeps its UTF-8 BOM
         self.assertIn(b"[switch]$S2S", ps)
+        self.assertNotIn("anam", page.lower())
 
     def test_model_override(self):
         import importlib  # noqa: PLC0415
@@ -219,7 +316,10 @@ class S2SPageNav(unittest.TestCase):
         return r and r["path"]
 
     def test_pages(self):
-        for q, want in [("mujhe new car leni hai", "/toyota-cars"), ("Fortuner ke baare mein batao", "/vehicle/fortuner"),
+        for q, want in [("mujhe new car leni hai", "/toyota-cars"),
+                        ("Website pe kaun kaun si car list hai", "/toyota-cars"),
+                        ("Dwarka showroom ka address kya hai", "/locations/galaxy-toyota-dwarka"),
+                        ("Fortuner ke baare mein batao", "/vehicle/fortuner"),
                         ("servicing karwani hai", "/service"), ("AC service karwani hai", "/service/repair"),
                         ("ceramic coating karwani hai", "/service/durability"), ("insurance ke baare mein batao", "/insurance"),
                         ("finance available hai?", "/finance"), ("test drive book karna hai", "/book-test-drive"),
@@ -236,6 +336,39 @@ class S2SPageNav(unittest.TestCase):
         import app as A  # noqa: PLC0415
         site = ((A.PERSONAS["galaxy-toyota"].get("knowledge") or {}).get("website") or "").rstrip("/")
         self.assertIsNone(self.nav("Fortuner ki price", here=site + "/vehicle/fortuner"))
+
+    def test_auto_opens_matching_crawled_page_for_an_unmapped_topic(self):
+        import app as A  # noqa: PLC0415
+        results = [
+            {"url": "https://www.galaxytoyota.in/service-packages", "title": "Toyota Service Packages",
+             "page_type": "service"},
+            {"url": "https://www.galaxytoyota.in/ownership-benefits#data", "title": "Toyota Ownership Benefits",
+             "heading": "Genuine Accessories", "page_type": "page"},
+        ]
+        with mock.patch.object(A, "topic_page", return_value=None), mock.patch.object(A, "retrieve", return_value=results):
+            self.assertEqual(self.nav("Toyota genuine accessories details"), "/ownership-benefits")
+
+    def test_crawler_never_opens_a_different_website(self):
+        import app as A  # noqa: PLC0415
+        results = [{"url": "https://other.example/genuine-accessories", "title": "Genuine Accessories",
+                    "page_type": "page"}]
+        with mock.patch.object(A, "topic_page", return_value=None), mock.patch.object(A, "retrieve", return_value=results):
+            self.assertIsNone(self.nav("genuine accessories details"))
+
+    def test_crawler_does_not_guess_from_a_generic_page_request(self):
+        import app as A  # noqa: PLC0415
+        results = [{"url": "https://www.galaxytoyota.in/offers", "title": "Offers",
+                    "page_type": "page"}]
+        site = A.PERSONAS["galaxy-toyota"]["knowledge"]["website"]
+        self.assertIsNone(A.from_kb(results, site, "please show me the page"))
+
+    def test_crawler_skips_smalltalk_and_contact_details(self):
+        import app as A  # noqa: PLC0415
+        with mock.patch.object(A, "retrieve") as retrieve:
+            for text in ("Mera number 98104 52763", "what can you do", "haan ji"):
+                with self.subTest(text=text):
+                    self.assertIsNone(self.nav(text))
+        retrieve.assert_not_called()
 
     def test_card_opens_the_page(self):
         js = (ROOT / "web" / "s2s.js").read_text(encoding="utf-8") if "ROOT" in globals() else \

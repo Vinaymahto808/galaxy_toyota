@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Neha ke 11 expression</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;background:#f4f5f7;color:#1c2430}
+  header{padding:18px 24px 6px} h1{margin:0;font-size:22px} header p{margin:4px 0 0;color:#56617a;font-size:14px}
+  main{display:grid;grid-template-columns:minmax(0,1fr) 430px;gap:20px;padding:14px 24px 28px;align-items:start}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:14px}
+  .c{background:#fff;border:1px solid #dde1e8;border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+  .c.on{border-color:#c8102e;box-shadow:0 0 0 2px #c8102e33}
+  .c video{width:100%;aspect-ratio:640/780;object-fit:cover;object-position:top;display:block;background:#e6e9ee;cursor:pointer}
+  .t{padding:10px 12px 12px;display:flex;flex-direction:column;gap:6px;flex:1} .t b{font-size:15px} .t span{font-size:12.5px;color:#56617a}
+  button{font:inherit;font-size:13px;margin-top:auto;min-height:40px;border:0;border-radius:8px;background:#c8102e;color:#fff;cursor:pointer;padding:8px 10px;text-align:left}
+  button:hover{background:#a50d26} button:focus-visible,video:focus-visible{outline:3px solid #1c2430;outline-offset:2px}
+  aside{position:sticky;top:14px} iframe{width:100%;height:min(800px,calc(100vh - 90px));border:1px solid #dde1e8;border-radius:12px;background:#fff}
+  #s{font-size:13px;color:#56617a;margin:0 0 8px;min-height:18px}
+  @media(max-width:900px){main{grid-template-columns:minmax(0,1fr);padding:12px}aside{position:static;order:-1}iframe{height:640px}}
+</style>
+</head>
+<body>
+<header><h1>Neha ke 11 expression</h1><p>Photo par click karein to clip chalega (bina awaaz). Laal button dabayein to Neha wahi sawaal ka jawab bolkar degi.</p></header>
+<main>
+  <section class="grid" id="g"></section>
+  <aside><p id="s" role="status">Neha taiyaar ho rahi hai…</p>
+  <iframe id="f" title="Neha" allow="microphone; autoplay" src="/embed?persona=galaxy-toyota&popup=0"></iframe></aside>
+</main>
+<script>
+// file name, label, seconds, share of 12,955 past sentences, a question that brings this look
+const X = [
+  ["curious", "Curious", "3.0", "27%", "7 seater gaadi chahiye"],
+  ["explaining", "Explaining", "6.6", "23%", "Fortuner ki on-road price mein kya kya judta hai"],
+  ["friendly", "Friendly", "6.1", "16%", "Namaste Neha"],
+  ["proud", "Proud", "7.4", "13%", "Innova Hycross mein kya features hain"],
+  ["enthusiastic", "Enthusiastic", "6.9", "6%", "Koi offer chal raha hai abhi"],
+  ["happy", "Happy", "6.2", "5%", "Insurance renewal ka quote chahiye"],
+  ["reassuring", "Reassuring", "7.1", "4%", "Insurance claim mein madad karte ho kya"],
+  ["concerned", "Concerned", "5.0", "2.3%", "Meri gaadi ka accident ho gaya hai"],
+  ["check", "Check", "6.5", "2.2%", "Fortuner ki waiting kitni hai"],
+  ["apologetic", "Apologetic", "4.2", "0.9%", "Service ki shikayat hai, koi call nahi aaya"],
+  ["serious", "Serious", "6.2", "0.4%", "Gaadi se dhuan aa raha hai, kya karun"],
+];
+const g = document.getElementById("g"), s = document.getElementById("s"), f = document.getElementById("f"), cards = [];
+const say = (t) => { s.textContent = t; };
+const stopAll = () => cards.forEach((o) => { o.c.classList.remove("on"); o.v.pause(); });
+f.addEventListener("load", () => say("Neha taiyaar hai. Laal button dabayein."));
+for (const [k, n, sec, use, q] of X) {
+  const c = document.createElement("article"), v = document.createElement("video"), t = document.createElement("div"), b = document.createElement("button");
+  c.className = "c"; v.muted = true; v.loop = true; v.playsInline = true; v.preload = "metadata"; v.tabIndex = 0;
+  v.setAttribute("aria-label", n + " clip chalayein ya rokein");
+  v.src = "/avatar_clips/hg_hd_x_" + k + ".webm?set=neha_lp&v=x4";
+  const toggle = () => { const go = v.paused; stopAll(); if (go) { c.classList.add("on"); v.play(); } };
+  v.addEventListener("click", toggle);
+  v.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+  t.className = "t"; t.innerHTML = "<b>" + n + "</b><span>" + sec + " second, " + use + " vaakyon mein</span>";
+  b.type = "button"; b.textContent = q + " →";
+  b.addEventListener("click", () => {
+    stopAll(); c.classList.add("on"); const w = f.contentWindow;
+    if (!w || !w.__hhAsk) return say("Ek second, Neha abhi khul rahi hai. Phir se dabayein.");
+    w.__hhAsk(q); say("Poocha: " + q);
+  });
+  t.append(b); c.append(v, t); g.append(c); cards.push({ c, v });
+}
+</script>
+</body>
+</html>

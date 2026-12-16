@@ -1,0 +1,1 @@
+const {run,F}=require("./sim.cjs");for(const o of process.argv.slice(2).map(JSON.parse)){const R=run("./lips.js","neha_lips.json",o);let c=0,t=0;R.forEach(s=>{for(let i=1;i<s.length;i++){if(s[i][3])t++;if(s[i][4]!==s[i-1][4])c++}});console.log(JSON.stringify(o),"photo changes/s",(c/(t/60)).toFixed(1))}

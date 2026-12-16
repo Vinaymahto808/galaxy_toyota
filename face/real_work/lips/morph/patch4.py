@@ -1,0 +1,13 @@
+s=open('patch.py',encoding='utf-8').read()
+def r(a,b):
+    global s; assert s.count(a)==1,(s.count(a),a[:70]); s=s.replace(a,b)
+r('fade: 70, keep: 110, hys: 1.2, tp: 1.4, tg: 0.5,','fade: 60, keep: 170, hys: 2.5, tp: 1.4, tg: 0.8, sh0: 0.5, sh1: 9,')
+r('const swap = (j, now) => { X.old = X.cell; X.cell = j; X.u = 0;','const swap = (j, now, quick) => { X.old = X.cell; X.cell = j; X.u = quick ? 0.6 : 0;')
+r("const stuck = GP[X.cell] - g0 < 3 && gp > 4, c0 = cost(X.cell); if ((now","const stuck = GP[X.cell] - g0 < 3 && gp > 2, c0 = cost(X.cell); if (gp < 1 && X.g.gap < 1.5) { if (GP[X.cell] - g0 > 3) swap(0, now, true); } else if ((now")
+r("10 + (M.closed","10 + o.tg * Math.max(0, (GP[c] - g0 - gp) / Math.max(4, GP[c] - g0)) ** 2 * 10 + (M.closed")
+r("(stuck || bc < c0 - o.hys)) swap(b, now);","(stuck || bc < c0 - o.hys)) swap(b, now, stuck && X.g.gap < 2);")
+r('T = Uint16Array.from(b, (c) => c.charCodeAt(0));','T0 = Array.from(b, (c) => c.charCodeAt(0)), tri = []; for (let i = 0; i < T0.length; i += 3) tri.push(T0.slice(i, i + 3)); const inner = (t) => t.every((v) => v >= 20 && v < 40), T = Uint16Array.from([...tri.filter((t) => !inner(t)), ...tri.filter(inner)].flat()), NI = 3 * tri.filter(inner).length;')
+r('uniform float m;void main(){gl_FragColor=mix(texture2D(t,u),texture2D(t,v),m);}','uniform float m,d;void main(){vec4 c=mix(texture2D(t,u),texture2D(t,v),m);gl_FragColor=vec4(c.rgb*d,c.a);}')
+r('["s", "g", "ca", "cb", "m"]','["s", "g", "ca", "cb", "m", "d"]')
+r('gl.drawElements(gl.TRIANGLES, T.length, gl.UNSIGNED_SHORT, 0); }','gl.uniform1f(U.d, 1); gl.drawElements(gl.TRIANGLES, T.length - NI, gl.UNSIGNED_SHORT, 0);\n        const q = Math.min(1, X.g.gap / o.sh1); gl.uniform1f(U.d, o.sh0 + (1 - o.sh0) * q * q * (3 - 2 * q)); gl.drawElements(gl.TRIANGLES, NI, gl.UNSIGNED_SHORT, (T.length - NI) * 2); }   // teeth behind nearly shut lips lie in shadow')
+open('patch.py','w',encoding='utf-8').write(s)

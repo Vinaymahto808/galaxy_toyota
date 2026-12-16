@@ -1,0 +1,10 @@
+// node casehh.mjs live|dev <n> : a question typed while she still greets: is the answer heard?
+import pw from "file:///C:/Users/Galaxy/Desktop/acr/kb/node_modules/playwright/index.mjs"; import fs from "fs"; import path from "path"; import { fileURLToPath } from "url";
+const HERE = path.dirname(fileURLToPath(import.meta.url)), DEV = path.join(HERE, ".."), dev = process.argv[2] === "dev"; const MIME = { ".js": "text/javascript", ".json": "application/json", ".webp": "image/webp", ".css": "text/css" };
+const b = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--autoplay-policy=no-user-gesture-required", "--mute-audio"] });
+for (let i = 0; i < +(process.argv[3] || 3); i++) { const x = await b.newContext({ viewport: { width: 900, height: 760 } }), p = await x.newPage();
+  if (dev) for (const [u, f] of Object.entries({ "/split_hg.js": "split_hg.js", "/split_expr.js": "split_expr.js", ...JSON.parse(fs.readFileSync(path.join(DEV, "routes.json"))) })) await p.route((z) => z.pathname === u, (r) => r.fulfill({ body: fs.readFileSync(path.join(DEV, f)), contentType: MIME[path.extname(f)] }));
+  await p.goto("http://127.0.0.1:4060/embed?persona=galaxy-toyota&s2s=0"); await p.waitForTimeout(5000); await p.locator("#go").click(); await p.waitForFunction(() => document.body.classList.contains("speaking"), null, { timeout: 30000 }); await p.waitForTimeout(3000);
+  await p.evaluate(() => { window.P = []; const a = __hhSPK.el; setInterval(() => { const s = decodeURIComponent((a.currentSrc.match(/text=([^&]*)/) || [])[1] || ""), l = P[P.length - 1]; if (!a.paused && a.currentTime > 0.05 && (!l || l[1] !== s)) P.push([Math.round(performance.now() - window.T0), s.slice(0, 50)]); }, 20); window.T0 = performance.now(); __hhAsk("Fortuner ka waiting period kitna hai"); });
+  await p.waitForTimeout(16000); console.log(process.argv[2], i + 1, JSON.stringify(await p.evaluate(() => ({ played: P, shown: [...document.querySelectorAll("#log .msg.bot")].map((m) => m.textContent.slice(0, 50)), user: document.querySelectorAll("#log .msg.user").length })))); await x.close(); }
+await b.close();

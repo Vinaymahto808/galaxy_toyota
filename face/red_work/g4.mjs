@@ -1,0 +1,4 @@
+import pw from "file:///C:/Users/Galaxy/Desktop/acr/kb/node_modules/playwright/index.mjs"; import fs from "fs";
+const b=await pw.chromium.launch({channel:"chrome",headless:true,args:["--autoplay-policy=no-user-gesture-required"]}); const p=await b.newPage({viewport:{width:400,height:660}});
+await p.goto(`http://127.0.0.1:4002/embed?persona=galaxy-toyota`); await p.waitForTimeout(2500); await p.locator("#go").click(); const t={}; p.on("request",q=>{const u=q.url();if(u.includes("/tts?")){t[new URL(u).searchParams.get("text")]=u}}); await p.waitForTimeout(16000);
+let i=0; for(const [k,u] of Object.entries(t)){const d=await p.evaluate(async u=>{const a=new Uint8Array(await (await fetch(u)).arrayBuffer());let s="";for(const c of a)s+=String.fromCharCode(c);return btoa(s)},u); fs.writeFileSync(`t/g${i}.mp3`,Buffer.from(d,"base64")); console.log(i++,k)} await b.close();

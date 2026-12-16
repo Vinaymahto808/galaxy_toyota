@@ -1,0 +1,6 @@
+import pw from "file:///C:/Users/Galaxy/Desktop/acr/kb/node_modules/playwright/index.mjs";
+const port=process.argv[2]||4002; const b=await pw.chromium.launch({channel:"chrome",headless:true,args:["--autoplay-policy=no-user-gesture-required","--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream","--use-file-for-fake-audio-capture=D:\\galaxy_toyota_bot\\face\\red_work\\t\\cust.wav%noloop"]});
+const p=await b.newPage({viewport:{width:400,height:660}}); p.on("pageerror",e=>console.log("PAGEERR",e.message));
+await p.goto(`http://127.0.0.1:${port}/embed?persona=galaxy-toyota`); await p.waitForTimeout(2000); const t0=Date.now(); await p.locator("#go").click(); let last="",n=0;
+while(Date.now()-t0<46000){const s=await p.evaluate(()=>document.body.className+" | "+window.__hhHG.cur+" "+window.__hhHG.K.n+(window.__hhHG.K.on?" ON":"")+" | "+[...document.querySelectorAll("#log .user")].map(e=>e.textContent).join("/")); if(s!==last){last=s; console.log(((Date.now()-t0)/1000).toFixed(1),s); if(Date.now()-t0>15000&&n<14)await p.screenshot({path:`t/v_${n++}.png`})} await p.waitForTimeout(100)}
+console.log(await p.evaluate(()=>document.getElementById("log").innerText.slice(-400))); await b.close();

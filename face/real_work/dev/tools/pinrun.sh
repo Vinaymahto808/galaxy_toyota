@@ -1,0 +1,2 @@
+cd /d/galaxy_toyota_bot/face/real_work/dev/tools; bash sw.sh $1 $2; cd ../../test; C=$(echo $2 | tr , ' ')
+PYTHONIOENCODING=utf-8 venv/Scripts/python.exe ../dev/tools/first.py $1 $C 2>/dev/null; PYTHONIOENCODING=utf-8 venv/Scripts/python.exe ../dev/tools/patch.py $1 $C 2>/dev/null; cd ../dev/tools; grep "^sw_\|again\|^errors" $1.log | cut -c1-100; grep "^sw_.*AT THE\|^sw_.*pictures/s\|worst at" $1.scan.log | cut -c1-330

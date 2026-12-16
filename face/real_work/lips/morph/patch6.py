@@ -1,0 +1,10 @@
+s=open('patch.py',encoding='utf-8').read()
+def r(a,b):
+    global s; assert s.count(a)==1,(s.count(a),a[:70]); s=s.replace(a,b)
+r('bad: [32, 6, 46],','use: [0, 8, 12, 50, 62, 118, 58, 83, 76, 78, 81, 173, 74, 57, 130, 59, 4, 109, 148, 149, 51, 13, 17, 113, 119, 54, 2, 145, 112, 40, 111, 170, 108, 22, 61, 140, 82],')
+r('X.u = quick ? 0.6 : 0;','X.u = 0; X.q = !!quick;')
+r('(o.bad.includes(c) ? 50 : 0)','0')
+r('for (let c = 0; c < nc; c++) { const e = cost(c);','for (const c of o.use) { const e = cost(c);')
+r('swap(b, now, stuck && X.g.gap < 2)','swap(b, now, stuck && X.g.gap < 4)')
+r('gl.uniform1f(U.d, o.sh0','if (X.q) gl.uniform1f(U.m, 1); gl.uniform1f(U.d, o.sh0')
+open('patch.py','w',encoding='utf-8').write(s)

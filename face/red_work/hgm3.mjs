@@ -1,0 +1,2 @@
+import pw from "file:///C:/Users/Galaxy/Desktop/acr/kb/node_modules/playwright/index.mjs"; const b=await pw.chromium.launch({channel:"chrome",headless:true,args:["--autoplay-policy=no-user-gesture-required"]});
+for(const [n,u] of [["classic","/embed?persona=galaxy-toyota&ui=classic"],["site","/"]]){const p=await b.newPage({viewport:{width:1280,height:800}});p.on("pageerror",e=>console.log(n,"ERR",e.message));await p.goto("http://127.0.0.1:4002"+u);await p.waitForTimeout(6000);await p.screenshot({path:`t/m3_${n}.png`});await p.close()} await b.close();

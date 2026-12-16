@@ -1,0 +1,2 @@
+# waits (max ~9 min) until no other recording/harness runs
+for i in $(seq ${1:-100}); do n=$(powershell -NoProfile -Command "(Get-CimInstance Win32_Process | Where-Object { \$_.CommandLine -match '^(?!.*(Codex|codex|preview\.mjs)).*(\.mjs |\.mjs$|analyse\.py|switch\.py|scan\.py)' -and \$_.Name -match 'node|python' } | Measure-Object).Count"); [ "${n//[^0-9]/}" = "0" ] && exit 0; read -t 5 < <(sleep 5); done; exit 1

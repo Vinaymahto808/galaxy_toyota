@@ -1,0 +1,4 @@
+// local preview only (127.0.0.1:4062): the live bot on 4060 with the six staged files on top. Never put a tunnel on this port.
+import http from "http"; import fs from "fs"; const D=import.meta.dirname+"/",T={js:"text/javascript",css:"text/css",json:"application/json"},F=["lips.js","lips_adapter.js","neha_lips.json","split_ui.js","split_ui.css","split_hg.js"];
+http.createServer((q,r)=>{const n=q.url.split("?")[0].split("/").pop(); if(q.method==="GET"&&F.includes(n)){r.writeHead(200,{"Content-Type":T[n.split(".").pop()]+"; charset=utf-8","Cache-Control":"no-store"});return r.end(fs.readFileSync(D+n))}
+ const u=http.request({host:"127.0.0.1",port:4060,path:q.url,method:q.method,headers:q.headers},a=>{r.writeHead(a.statusCode,a.headers);a.pipe(r)});u.on("error",()=>{if(!r.headersSent)r.writeHead(502);r.end()});r.on("close",()=>u.destroy());q.pipe(u)}).listen(4062,"127.0.0.1");

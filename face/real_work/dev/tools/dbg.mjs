@@ -1,0 +1,13 @@
+// node dbg.mjs <out> [w h]: greeting, filmed, interruption, live; pose log of every drawn picture + screenshots right at the changes
+import pw from "file:///C:/Users/Galaxy/Desktop/acr/kb/node_modules/playwright/index.mjs"; import fs from "fs"; import path from "path"; import { fileURLToPath } from "url";
+const HERE = path.dirname(fileURLToPath(import.meta.url)), DEV = path.join(HERE, ".."), dir = path.join(HERE, "runs", process.argv[2]); fs.mkdirSync(dir, { recursive: true });
+const b = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--autoplay-policy=no-user-gesture-required", "--mute-audio", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const x = await b.newContext({ viewport: { width: +(process.argv[3] || 900), height: +(process.argv[4] || 760) } }), p = await x.newPage(), errs = []; p.on("pageerror", (e) => errs.push(e.message.slice(0, 200)));
+const MIME = { ".js": "text/javascript", ".json": "application/json", ".webp": "image/webp", ".css": "text/css" }, R = { "/split_hg.js": "split_hg.js", "/split_expr.js": "split_expr.js", ...JSON.parse(fs.readFileSync(path.join(DEV, "routes.json"))) };
+for (const [u, f] of Object.entries(R)) await p.route((z) => z.pathname === u, (r) => r.fulfill({ body: fs.readFileSync(path.join(DEV, f)), contentType: MIME[path.extname(f)] }));
+await p.goto("http://127.0.0.1:4060/embed?persona=galaxy-toyota&s2s=0"); await p.waitForTimeout(5000); await p.evaluate(() => { __hhHG.R.trace = []; });
+const sp = (on, t = 40000) => p.waitForFunction((on) => document.body.classList.contains("speaking") === on, on, { timeout: t, polling: 30 }).catch(() => console.log("timeout", on));
+await p.locator("#go").click(); await sp(true); await sp(false); await p.waitForTimeout(2500);
+for (const [q, w] of [["Fortuner ke baare me batao", 3000], ["Glanza ke baare me batao", 3000], ["Innova Hycross ke features", 3000], ["Warranty kitni milti hai", 4000]]) { await p.evaluate((q) => { __hhHG.R.trace.push("ASK " + q); __hhAsk(q); }, q); await p.waitForTimeout(400); await sp(true); await p.waitForTimeout(w); }
+const t = await p.evaluate(() => ({ tr: __hhHG.R.trace, J: __hhHG.R.J, log: __hhHG.log, err: __hhHG.R.err })); fs.writeFileSync(path.join(dir, "t.json"), JSON.stringify(t)); console.log("changes", JSON.stringify(t.J), "\nclips", JSON.stringify(t.log), t.err, "ERR", errs.join(" | "));
+let pr = null; for (const a of t.tr) { if (typeof a === "string") { console.log(a); continue; } const j = pr ? Math.hypot(a[5] - pr[5], a[6] - pr[6]) : 0; if (a[11] || j > 8) console.log((a[11] ? "CHG " : "    ") + a.join(" "), "step", j.toFixed(1)); pr = a; } await b.close();

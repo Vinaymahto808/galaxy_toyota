@@ -8,6 +8,8 @@
 !/docs/
 !/human_bot/
 !/english_kb/
+!/kb/
+!/crawl/
 
 # never: secrets, customer data, runtime state
 .env
@@ -55,3 +57,13 @@ __pycache__/
 # english_kb: code only (the books, their text and the OCR models stay local)
 /english_kb/data/
 /english_kb/tessdata/
+
+# kb / crawl: server and tools only. Databases, crawled pages and everything made from customer calls stay local.
+/kb/data*/
+/kb/400t
+/kb/eval/
+/kb/tools/
+/kb/seed/
+/crawl/*
+!/crawl/tools/
+# face/: ignored on purpose (photos, clips, licensed models). Its build tools are added one by one: git add -f <file>

@@ -1,0 +1,12 @@
+import pw from "file:///C:/Users/Galaxy/Desktop/acr/kb/node_modules/playwright/index.mjs";
+import fs from "fs";
+const [,,port,tag,extra=""]=process.argv; const out=`t/eye_${tag}`; fs.rmSync(out,{recursive:true,force:true}); fs.mkdirSync(out,{recursive:true});
+const b=await pw.chromium.launch({channel:"chrome",headless:true,args:["--autoplay-policy=no-user-gesture-required"]});
+const p=await b.newPage({viewport:{width:400,height:660},deviceScaleFactor:2}); p.on("pageerror",e=>console.log("JS",e.message));
+await p.goto(`http://127.0.0.1:${port}/embed?persona=galaxy-toyota${extra}`); await p.waitForTimeout(5000);
+const cdp=await p.context().newCDPSession(p); let n=0; const meta=[];
+cdp.on("Page.screencastFrame",async f=>{const i=n++; meta.push([i,f.metadata.timestamp]); fs.writeFileSync(`${out}/${String(i).padStart(5,"0")}.jpg`,Buffer.from(f.data,"base64")); cdp.send("Page.screencastFrameAck",{sessionId:f.sessionId}).catch(()=>{});});
+await cdp.send("Page.startScreencast",{format:"jpeg",quality:90,maxWidth:800,maxHeight:1320});
+const poll=[]; const iv=setInterval(()=>p.evaluate(()=>{try{return [Date.now()/1000,document.body.className,+(window.__hhLip?.o??-1)]}catch(e){return null}}).then(x=>poll.push(x)).catch(()=>{}),100);
+await p.locator("#go").click(); await p.locator(".topics button").nth(3).click({timeout:20000}); await p.waitForTimeout(22000);
+clearInterval(iv); await cdp.send("Page.stopScreencast"); fs.writeFileSync(`${out}/meta.json`,JSON.stringify({meta,poll})); console.log(tag,n,"frames",(n/(meta.at(-1)[1]-meta[0][1])).toFixed(1),"fps"); await b.close();

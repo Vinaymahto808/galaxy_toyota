@@ -1,0 +1,1 @@
+cd /d/galaxy_toyota_bot/face/real_work/test; export PYTHONIOENCODING=utf-8; bash ../dev/tools/wait_free.sh; node run.mjs $1 --only ${2:-live1,live2,same} --dev --noanalyse > ../dev/tools/$1.log 2>&1; venv/Scripts/python.exe ../dev/tools/turnstat.py runs/$1 2>&1 | grep "film\|LIVE\|Err\|Trace" > ../dev/tools/$1.turn.log

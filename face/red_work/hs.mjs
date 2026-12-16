@@ -1,0 +1,2 @@
+import pw from "file:///C:/Users/Galaxy/Desktop/acr/kb/node_modules/playwright/index.mjs";
+const b=await pw.chromium.launch({channel:"chrome",headless:true}); const p=await b.newPage({viewport:{width:400,height:660},deviceScaleFactor:3}); await p.goto("http://127.0.0.1:4002/embed?persona=galaxy-toyota"); await p.waitForTimeout(8000); await p.screenshot({path:"t/hc.png",clip:{x:12,y:12,width:376,height:233}}); await b.close();

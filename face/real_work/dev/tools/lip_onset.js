@@ -1,0 +1,17 @@
+// the first 0.5 s of the mouth, offline: the REAL engine file + the alpha rule of split_hg, on recorded answers, tick by tick (60/s or 30/s)
+const fs=require("fs"),P=require("path"),D=P.join(__dirname,".."),R=P.join(D,"../test/runs");const M=JSON.parse(fs.readFileSync(D+"/neha_lips.json"));
+const wav=(f)=>{const b=fs.readFileSync(f);let p=12;while(b.toString("latin1",p,p+4)!=="data")p+=8+b.readUInt32LE(p+4);const n=Math.floor((b.length-p-8)/2),x=new Float32Array(n);for(let i=0;i<n;i++)x[i]=b.readInt16LE(p+8+2*i)/32768;return[x,b.readUInt32LE(24)]};
+const ons=[];for(const f of process.argv.slice(2)){const [x,sr]=wav(P.join(R,f)),h=Math.round(sr*.01);let q=99;for(let i=0;i+h<x.length;i+=h){let e=0;for(let k=0;k<h;k++)e+=x[i+k]**2;e=Math.sqrt(e/h);if(e>.012){let m=0;for(let k=0;k<h*25&&i+k<x.length;k++)m+=x[i+k]**2;if(q>60&&Math.sqrt(m/h/25)>.02)ons.push([f,x,sr,i/sr]);q=0}else q++}}
+const load=(f,g)=>{const s=fs.readFileSync(f,"utf8"),m={exports:{}};new Function("module","globalThis",s)(m,g);return m.exports};
+const D2=(()=>{const[k,s]=M.cells,b=Buffer.from(s,"base64"),a=Float32Array.from(new Int16Array(new Uint8Array(b).buffer),v=>v*k),n=M.closed.length;return(i,j)=>{let t=0;for(let q=0;q<M.dim;q++)t+=(a[i*M.dim+q]-a[j*M.dim+q])**2;return t}})();
+const gap=M.shape.gap,OWN=1,out=[];
+function run(neu,[f,x,sr,on],ahead,delay,fps){const g={},L=load(neu?D+"/lips_smooth.js":D+"/tools/lips_smooth.v1.js",g).make({model:M});const G=g.__hhMouth;let t=on-ahead-.3,a=0;const an={context:{sampleRate:sr,get currentTime(){return t}},fftSize:8192,getFloatTimeDomainData(b){const e=Math.round(t*sr);for(let i=0;i<b.length;i++){const j=e-b.length+i;b[i]=j>=on0*sr&&j<x.length?x[j]:0}}};const on0=on-.02,dt=1/fps,S=[];let voice=0;
+ for(let i=0;i<fps*1.6;i++,t+=dt){const now=t*1000,want=t>=on-ahead;if(neu)a=G.step(want,a,dt,OWN);else a=Math.max(0,Math.min(1,a+(want?dt/.07:-dt/.12)));L.hear(want?an:null,now,delay?.12:0);S.push([t-on-delay,L.state.cell,a])}
+ return S}
+const eng=(x,sr,s,e)=>{let q=0;const a=Math.max(0,Math.round(s*sr)),b=Math.round(e*sr);for(let i=a;i<b;i++)q+=x[i]**2;return Math.sqrt(q/(b-a||1))};
+let W=console.log;W("answers found:",ons.length);const sheet=[];
+for(const [nm,ahead,delay] of [["typed, mouth ready 0.1 s before",.1,.17],["typed, ready with the sound",0,.17],["realtime, flag 0.1 s before",.1,0],["realtime, flag 0.02 s late",-.02,0]])for(const fps of [60,30]){for(const neu of [false,true]){let two=0,pics=0,jump=[],st=[],full=[],shut0=0;
+  for(const o of ons.slice(0,12)){const S=run(neu,o,ahead,delay,fps);let first=null,f2=null;for(let i=1;i<S.length&&S[i][0]<.5;i++){const[t,c,a]=S[i],d=D2(c,OWN);pics++;if(a>.02&&a<.98&&gap[c]>3)two++;const p=S[i-1],pg=gap[p[1]]*p[2],g=gap[c]*a;if(first===null&&g>3){first=t}if(first!==null&&t<first+.1)jump.push(Math.abs(g-pg));}
+   st.push(first===null?NaN:first);sheet.push({neu,nm,fps,f:o[0],on:o[3],S:S.filter(z=>z[0]>-.12&&z[0]<.5).map(z=>[+z[0].toFixed(3),z[1],+z[2].toFixed(2)])})}
+  const m=a=>{a=a.filter(z=>!isNaN(z)).sort((p,q)=>p-q);return a.length?a[a.length>>1]:NaN};W((nm+" "+fps+"/s").padEnd(40),neu?"NEW":"OLD","two shapes at once:",String(two).padStart(3),"pictures | first opening after the sound: median",(m(st)*1000).toFixed(0),"worst",(Math.max(...st.filter(z=>!isNaN(z)))*1000).toFixed(0),"ms | biggest step in opening, first 0.1 s:",Math.max(...jump).toFixed(0),"px")}}
+fs.writeFileSync(__dirname+"/lip_onset.json",JSON.stringify(sheet));

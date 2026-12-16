@@ -1,0 +1,2 @@
+# lite.sh <name>.. : t/libhd/hg_hd_<name>.webm -> light clip hg_lo_<name>.webm (480x670) for slow lines
+for n in "$@"; do o=$D/hg_lo_$n.webm; [ -s $o ] && continue; "$FF" -v error -y -c:v libvpx-vp9 -i t/libhd/hg_hd_$n.webm -vf "scale=480:670:flags=lanczos" -c:v libvpx-vp9 -pix_fmt yuva420p -crf 49 -b:v 0 -row-mt 1 -threads 6 -deadline good -cpu-used 3 -g 100 -auto-alt-ref 0 -cues_to_front 1 -metadata:s:v:0 alpha_mode=1 t/lo.webm && cp t/lo.webm $o; echo "$n $(stat -c%s $o)"; done

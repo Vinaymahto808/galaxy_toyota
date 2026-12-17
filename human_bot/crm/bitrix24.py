@@ -9,7 +9,7 @@ field does not exist on the portal the lookup falls back to the phone number fro
 lead is updated, not duplicated. Nothing here ever reports success unless Bitrix24 returned a lead id.
 
 Field mapping (CRM "Lead"):
-    TITLE            "ACR web call: <car or 'car'> <problem or intent> (<area>)"
+    TITLE            "<BITRIX24_LEAD_TITLE, default Galaxy Toyota web call>: <car or 'car'> <problem or intent> (<area>)"
     NAME / PHONE     from the customer's own words (empty when not given; the lead is still created)
     SOURCE_ID        "WEB"            SOURCE_DESCRIPTION  page url
     COMMENTS         summary, intent, lead status, next step, link to the recording
@@ -27,6 +27,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+# the lead title starts with this (it read "ACR web call" on the Galaxy Toyota bot until 2026-12-16)
+TITLE_PREFIX = os.getenv("BITRIX24_LEAD_TITLE", "").strip() or "Galaxy Toyota web call"
 PUBLIC_BASE = os.getenv("HUMAN_BOT_PUBLIC_URL", "").rstrip("/")  # for the recording link in COMMENTS
 
 
@@ -75,12 +77,14 @@ class Bitrix24Sink:
             comments.insert(0, "Booking: " + " | ".join(x for x in (
                 rec.get("problem") and f"service {rec['problem']}", rec.get("car") and f"car {rec['car']}",
                 rec.get("registration") and f"registration {rec['registration']}") if x))
+        for r in reversed(rec.get("requests") or []):        # every request filed in this call (llm/toyota._file), newest first
+            comments.insert(0, "Request: " + " | ".join(f"{k} {r[k]}" for k in ("type", "model", "service", "insurance", "registration", "when", "showroom", "pickup") if r.get(k)))
         if PUBLIC_BASE and rec.get("audio_files"):
             merged = next((f for f in rec["audio_files"] if f.endswith(".m4a")), None)
             if merged:
                 comments.append(f"Recording: {PUBLIC_BASE}/conversations/{rec['id']}/audio/{merged}")
         fields = {
-            "TITLE": f"ACR web call: {car} {topic}{area}",
+            "TITLE": f"{TITLE_PREFIX}: {car} {topic}{area}",
             "SOURCE_ID": "WEB",
             "SOURCE_DESCRIPTION": (rec.get("page_url") or "")[:250],
             "COMMENTS": "\n".join(comments)[:4000],
@@ -125,7 +129,7 @@ class Bitrix24Sink:
                 # never be overwritten by the call summary (the check ended in "or True" until 2026-11-14), and the
                 # phone is compared here too because Bitrix24 ignores filters it cannot apply
                 phones = {re.sub(r"\D", "", p.get("VALUE") or "")[-10:] for p in lead.get("PHONE") or []}
-                if (lead.get("TITLE") or "").startswith("ACR web call") and want in phones:
+                if (lead.get("TITLE") or "").startswith(TITLE_PREFIX) and want in phones:
                     return str(lead["ID"])
         return None
 

@@ -186,7 +186,8 @@ def _said(k: str, v, text: str) -> bool:
     if k == "showroom":
         return v.lower() in low or v in (toyota._showroom(text), toyota._service_centre(text))
     if k == "service":
-        return v[0].split(" (")[0].lower() in low or (toyota.service_type(text) or ("",))[0] == v[0]
+        # "Scheduled Maintenance (periodic service)": either name is the service (2026-12-16: she said "periodic service" and had to ask again)
+        return any(len(x.strip()) > 3 and x.strip().lower() in low for x in re.split(r"[()]", v[0])) or (toyota.service_type(text) or ("",))[0] == v[0]
     if k == "itype":
         return bool(re.search({"renewal": r"renew|रिन्यू", "claim": r"claim|क्लेम"}.get(v, r"\bnew\b|\bnay[ai]\b|\bnai\b|नई|नयी"), low, _I))
     if k == "reg":
@@ -201,7 +202,7 @@ def _question(text: str) -> str:
     return next((p for p in reversed(parts) if p.endswith("?")), parts[-1] if parts else "")
 
 
-def _exchange(s, text: str = "", cut: bool = False) -> tuple[str, list[str], bool, str]:
+def _exchange(s, text: str = "", cut: bool = False) -> tuple[str, list[str], str, str]:
     """(her last turn, the customer's words in answer to it, was it cut short?, what she has said since)."""
     tr = [t for t in (getattr(s, "transcript", None) or [])[-40:] if t.get("text")]
     mine = [i for i, t in enumerate(tr) if t.get("role") == "user"]
@@ -218,16 +219,24 @@ def _exchange(s, text: str = "", cut: bool = False) -> tuple[str, list[str], boo
     j = i
     while j > 0 and tr[j - 1].get("role") == "assistant":
         j -= 1
-    return (" ".join(t["text"] for t in tr[j:i]), [t["text"] for t in tr[i:at + 1]],
-            any(t.get("interrupted") for t in tr[j:i]) or any(t.get("cut") for t in tr[i:at + 1]), " ".join(t["text"] for t in tr[at + 1:]))
+    # how it was cut: "heard" = the chained card cut her and her turn holds only what was heard (llm/app.py), "early" = spoken over her
+    # well before the end (realtime: the turn holds all she meant to say, not what was heard)
+    cut_how = "early" if any(t.get("cut") for t in tr[i:at + 1]) else "heard" if any(t.get("interrupted") for t in tr[j:i]) else ""
+    return (" ".join(t["text"] for t in tr[j:i]), [t["text"] for t in tr[i:at + 1]], cut_how, " ".join(t["text"] for t in tr[at + 1:]))
 
 
 def _is_yes(said: list[str], asked: str, kind: str) -> bool:
     """A plain yes to the read-back: no "but", no question of its own, and no detail in it that was not read back."""
+    from llm import confirm_intent  # noqa: PLC0415
     text = " ".join(said)
     low = toyota.norm(text)
-    if not said or BUT_RE.search(low) or toyota.is_no(text) or not (toyota.is_yes(text) or YES_RE.search(low)):
+    full = confirm_intent.expand(low)
+    if not said or BUT_RE.search(low) or toyota.is_no(text):
         return False
+    if not (toyota.is_yes(text) or YES_RE.search(low) or toyota.is_yes(full) or YES_RE.search(full)):
+        # a reply the word lists cannot place ("shi h", "send kro do"): the chat model reads it (llm/confirm_intent.py); details in it still count below
+        if len(full.split()) > 12 or confirm_intent.classify(asked, text) != "yes":
+            return False
     if toyota.is_question(low) and not re.search(r"\bsahi\b|सही", low, _I):
         return False
     new: dict = {"flow": _FLOW[kind], "step": None}
@@ -273,6 +282,12 @@ def confirmed(s, kind: str, args: dict | None = None, text: str = "", cut: bool 
     v, missing, unread = _merge(kind, f, args, asked)
     if missing:
         return "missing", v, missing
+    heard = re.sub(r"\s*—\s*\[customer ne yahan beech mein toka\]\s*$", "", asked)
+    # 2026-12-17 (owner's test): each "haa" came while she was still reading, so every read-back counted as cut and was read again, five times.
+    # Cut, but every detail as it is now was heard (they are in what she got to say: unread is empty) and the answer is a clear yes: that is
+    # a yes to the details. Only the closing question was lost. A yes over the first words still needs the read-back (those details are unread).
+    if short == "heard" and not unread and "?" not in since and _is_yes(said, heard, kind):
+        return "ok", v, []
     if unread or not ASK_RE.search(_question(asked)) or "?" in since:
         return "read_back", v, unread
     if short:
@@ -291,7 +306,7 @@ def read_back(kind: str, v: dict, en: bool) -> str:
     else:
         hi, eng = toyota.INS_TYPES.get(v.get("itype") or "", ("insurance", "insurance"))
         what = f"{eng} for your {car}" if en else f"{car} ki {hi}" if v.get("itype") == "new" else f"{car} ka {hi}"
-    bits = [what, at and at + (" showroom" if kind == "car" else "" if "Bodyshop" in at else " service centre"), v.get("when"),
+    bits = [what, at and at + (("" if re.search(r"showroom", at, _I) else " showroom") if kind == "car" else "" if re.search(r"bodyshop|service\s+cent", at, _I) else " service centre"), v.get("when"),
             v.get("budget") and f"budget {v['budget']}", reg and (f"car number {reg}" if en else f"gaadi number {reg}"),
             f"mobile number {toyota.spoken_phone(v.get('phone') or '')}"]
     return f"{v.get('name')} ji, " + ", ".join(b for b in bits if b) + (". Are these details correct?" if en else ". Kya ye details sahi hain?")

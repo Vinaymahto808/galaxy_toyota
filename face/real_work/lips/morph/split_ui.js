@@ -51,6 +51,9 @@
   const mic = $("mic"), sendBtn = $("send");
   sendBtn.after(mic);
   mic.after($("endbtn")); $("endbtn").title = "Call kaatein"; $("endbtn").setAttribute("aria-label", "Call kaatein");   // 2026-12-16 owner: the red end-call button beside the mic
+  // on the direct link there is no widget to close: the call was over but the card went on saying "Neha sun rahi hai", with no way to start again
+  $("endbtn").addEventListener("click", () => { document.body.classList.remove("sunti");
+    if (window.parent === window) setTimeout(() => { const u = new URL(location.href); u.searchParams.delete("autostart"); location.replace(u.href); }, 900); });
   mic.addEventListener("mousedown", (e) => e.preventDefault());   // a tap leaves the focus (and the keyboard) as it was
   let sentAt = -1e9;
   sendBtn.addEventListener("click", (e) => { if (e.isTrusted) sentAt = performance.now(); });

@@ -1722,6 +1722,9 @@ def rt_english(q: str, transcript: list, own: str | None = None) -> bool:
     return talklang.language(said) == "english"
 
 
+RT_COST_TIME_RE = re.compile(r"\b(?:kharch\w*|charges?|cost|paise|paisa|kitne\s+(?:ka|ki|mein|din|ghante|rupa\w+)|kitna\s+(?:lag\w*|time|samay|hoga)|how\s+(?:much|long))\b|खर्च|कितना\s+(?:लगेगा|टाइम|समय)|कितने\s+(?:पैसे|दिन)", re.I)
+
+
 def rt_topic(q: str, transcript: list) -> str:
     """The question with the one word the customer left out because the talk is already about it ("Okhla le aaun?" after a
     brake noise = the service centre). Unchanged when the question itself says what it is about."""
@@ -1737,6 +1740,12 @@ def rt_topic(q: str, transcript: list) -> str:
         n = next((m.group(1) for x in reversed(said) if (m := re.search(r"\b([5-8])\s*-?\s*seat", x, re.I))), "")
         if n and not any(toyota.find_models(x) for x in said[-2:]):
             return q.rstrip(" ?.!") + f" {n} seater"      # "7 seater for my family", then "petrol automatic": still a 7 seater
+    if RT_COST_TIME_RE.search(q) and not toyota.find_models(q) and not RT_SERVICE_TALK_RE.search(q) and not toyota.EMI_RE.search(q) and not toyota.INSURANCE_RE.search(q):
+        for x in reversed(said):                     # "kitna kharcha aayega" in a service talk got the new cars' price list (real call 2026-12-16)
+            if RT_BUY_TALK_RE.search(x) or toyota.INSURANCE_RE.search(x) or toyota.EMI_RE.search(x):
+                break
+            if RT_SERVICE_TALK_RE.search(x):
+                return "service: " + q
     if toyota.find_area(q) and not RT_PLACE_KIND_RE.search(q):
         for x in reversed(said):
             if RT_BUY_TALK_RE.search(x):
@@ -1750,6 +1759,10 @@ RT_OTHER_CAR_RE = re.compile(r"\b(dusr\w*|doosr\w*|dusre|aur\s+koi|koi\s+aur|ano
                              r"aur\s+(?:kaun|kon)\w*|which\s+(?:car|model))\b|दूसर|और\s*कोई|कोई\s*और|अलग|बाकी", re.I)
 
 
+# a car known only from the talk is introduced when they ask about it, not because nothing else matched (2026-12-16 topic matrix)
+RT_ABOUT_IT_RE = re.compile(r"\b(?:ba+re|details?|about|tell|info\w*|bata\w*|dikha\w*|kais[aei]|overview|khaas|special)\b|बारे|बता|जानकारी|कैसी", re.I)
+RT_NOT_CAR_RE = re.compile(r"\b(?:accessor\w*|pick\s*-?\s*up|drop|timings?|thank\w*|shukriya|dhanyava+d|puc|hsrp|number\s*plate|careers?|jobs?|coating|ceramic|battery\s+check|tyres?|wheel)\b|टाइमिंग|धन्यवाद", re.I)
+RT_SEATS_WISH_RE = re.compile(r"\b[5-8]\s*-?\s*seat\w*\b.{0,20}\b(?:chah?iy?e|chaiye|kaun\w*|konsi|dikha\w*|bata\w*|which|need|want|options?|leni|lena)\b|\b(?:which|kaun\w*|konsi|need|want)\b.{0,25}\b[5-8]\s*-?\s*seat", re.I)
 RT_CAR_FACT_RE = re.compile(r"\b(us(?:ka|ki|ke|me|mein|mai|par)|is(?:ka|ki|ke|me|mein|mai|par)|its|mileage|average|price|keemat|kimat|daam|emi|"
                             r"colou?rs?|variants?|features?|engine|boot|seats?|sunroof|airbags?|safety)\b", re.I)
 
@@ -1790,7 +1803,7 @@ def rt_steps(s, q: str, en: bool, car: str = ""):
             s.rt_emi = got[1]
             return got[0], q
     known, s.rt_emi = getattr(s, "rt_emi", ""), ""
-    r = toyota.need_turn(s, q, en) or toyota.topic_followup(q, en, (getattr(s, "rt_last", None) or ("", ""))[0], car) or toyota.bare_topic(q, en, car)
+    r = toyota.car_for_topic(q, rk, en) or toyota.need_turn(s, q, en) or toyota.topic_followup(q, en, (getattr(s, "rt_last", None) or ("", ""))[0], car) or toyota.bare_topic(q, en, car)
     if r is None:
         said = [str(t.get("text") or "") for t in s.transcript if t.get("role") == "user"]
         if said and said[-1].strip() == q.strip():
@@ -3390,10 +3403,39 @@ CRM_MIN_TURNS = int(os.getenv("CRM_MIN_TURNS", "3"))
 
 
 def crm_worthy(rec: dict) -> bool:
+    if rec.get("requests"):                            # a filed request counts, also from the form alone, with nothing said
+        return True
     if not rec.get("turns"):
         return False
     return bool(rec.get("phone") or rec.get("name") or str(rec.get("next_step") or "").startswith("service_request:")
                 or rec["turns"] >= CRM_MIN_TURNS)
+
+
+def toyota_lead_fields(s: "Session") -> dict:
+    """What the filed requests of this call (llm/toyota._file) say, for the CRM record: the newest names the lead, all are listed."""
+    leads = getattr(s, "toyota_leads", None) or []
+    if not leads:
+        return {}
+    last = leads[-1]
+    out = {"requests": leads, "phone": last.get("phone"), "name": last.get("name"), "car": last.get("model"), "registration": last.get("registration"),
+           "problem": (last.get("service") or str(last.get("type") or "").replace("_", " ")), "next_step": "toyota_lead:" + str(last.get("type") or "")}
+    return {k: v for k, v in out.items() if v}
+
+
+def toyota_lead_filed(s: "Session") -> None:
+    """2026-12-16: a test drive / service / insurance / callback request was only a line in data/toyota_leads.jsonl; now it is queued for
+    Bitrix24 the moment it is filed, and the end of the call updates the same lead."""
+    if not isinstance(s, Session):
+        return
+    s.crm_early = True
+    if STORE:
+        s.crm_early_sent = False                      # a second request in the call refreshes the lead
+        threading.Thread(target=persist, args=(s,), daemon=True, name="lead-persist").start()
+    elif LEAD_OUTBOX:
+        LEAD_OUTBOX.enqueue({**booking_lead(s), **toyota_lead_fields(s)}, again=True)
+
+
+toyota.ON_LEAD = toyota_lead_filed
 
 
 def persist(s: Session, ended: bool = False) -> None:
@@ -3446,12 +3488,13 @@ def _persist(s: Session, ended: bool) -> None:
                 rec[k] = s.bk[k]
         if s.chosen:
             rec["problem"] = s.chosen.get("title") or rec.get("problem")
+        rec.update(toyota_lead_fields(s))
         STORE.save(rec)
         # 2026-11-25 owner: the lead reaches Bitrix24 the moment the booking is filed (crm_early); the end-of-call
         # push then updates the same lead (matched by conversation id) with the whole transcript.
         early = s.crm_early and not getattr(s, "crm_early_sent", False)
         if (ended or early) and OUTBOX and crm_worthy(rec):
-            OUTBOX.enqueue(rec, again=ended and s.crm_early)  # pushed by the worker, never on the request path
+            OUTBOX.enqueue(rec, again=s.crm_early)  # pushed by the worker, never on the request path
             if early:
                 s.crm_early_sent = True
         if ended and s.audio_dir and s.audio_files:
@@ -4873,6 +4916,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             out = rt_voice.mint(_key, _base, system, [], _stt_prompt, s2s=s2s)
         except rt_voice.RealtimeUnavailable as ex:
+            print(f"[rt] no session: {str(ex)[:160]}", flush=True)
             return self._json(503, {"error": str(ex)[:300]})
         return self._json(200, out)
 
@@ -4968,6 +5012,10 @@ class Handler(BaseHTTPRequestHandler):
                                         and not RT_CAR_FACT_RE.search(q))
                 follow = not asked and not toyota.wants_lineup(q, []) and not models and s is not None and (RT_SAME_CAR_FUEL_RE.fullmatch(q.strip()) is not None or (
                     not RT_OTHER_CAR_RE.search(q) and not toyota.FUEL_RE.search(q) and not toyota.LINEUP_RE.search(q) and not toyota.CTX_OTHER_CAR_RE.search(q)))
+                # "Aap kis area mein hain?" "Dwarka": the showroom there, not the car talked about before (real call 2026-12-16)
+                # ... nor for "sabse mehngi kaunsi hai" and "ab service ke baare me batao" (Hyryder's facts, same calls)
+                if not models and not RT_CAR_FACT_RE.search(q) and (toyota.find_area(q) and len(q.split()) <= 6 or toyota.superlative(q) or toyota.about_service(q) or RT_SEATS_WISH_RE.search(q)):
+                    follow = False
                 if models and s is not None:
                     s.rt_car = models[:1]             # the car the latest question was about ("Fortuner..." then "uski EMI")
                 elif follow and getattr(s, "rt_car", None):
@@ -4976,6 +5024,13 @@ class Handler(BaseHTTPRequestHandler):
                     models = toyota.car_in_talk(s.transcript)    # not past "nayi car leni hai", which starts afresh
                 if r is None:
                     r = toyota.info_answer(q, en, models) if not plan and not safe else None
+                    # "periodic service" / "claim" after a car talk got that car's introduction: the topic itself, without the car
+                    if r and r.kind == "model" and follow and not toyota.find_models(q) and not RT_ABOUT_IT_RE.search(q):
+                        if RT_OWNER_TOPIC_RE.search(q) or RT_NOT_CAR_RE.search(q):
+                            models = []
+                            r = toyota.info_answer(q, en, [])
+                        else:                         # "top model": her facts of that car, not its introduction once more
+                            r = None
                 if safe:
                     text, src = safe, "safety"
                 elif plan:                              # "Smiles package ... price kya hai iska?" got the car price list
@@ -5000,6 +5055,7 @@ class Handler(BaseHTTPRequestHandler):
                 s.rt_last = (kind, text if src == "dealer_data" else "")
                 if kind in ("emi", "emi_ask") and not getattr(s, "rt_emi", ""):
                     s.rt_emi = q                  # the variant she was asked about, for "2 lakh, 5 saal"
+            text = toyota.lakh_words(text)
             asks = bool(RT_ASK_KIND_RE.search(kind))
             print(f"[rt] toyota_answer {src} {round((time.perf_counter() - t0) * 1000)} ms", flush=True)
             facts = ""                                # the car's verified data once per car: her next answers about it need no look-up (~1 s less)
@@ -5007,6 +5063,7 @@ class Handler(BaseHTTPRequestHandler):
                 if s is not None and len(models) == 1 and getattr(s, "rt_facts", None) != models[0]:
                     facts = next((x for x in toyota.prompt_facts(s, toyota.short_name(models[0])).splitlines()
                                   if x.startswith("- " + toyota.data().by_key[models[0]]["name"] + ":")), "")[:900]
+                    facts = toyota.lakh_words(facts)
                     s.rt_facts = models[0]
             except Exception as ex:  # noqa: BLE001
                 print(f"[rt] car facts skipped: {ex}", flush=True)

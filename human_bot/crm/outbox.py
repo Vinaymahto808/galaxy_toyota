@@ -14,6 +14,7 @@ URL is configured.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import sys
 import threading
@@ -22,6 +23,10 @@ from pathlib import Path
 from typing import Any, Protocol
 
 MAX_ATTEMPTS = 20
+# Rows that waited here, never tried, since before this start (2026-12-16: 520 of them, test talks among the real ones) are HELD
+# when a CRM is connected, not sent all at once. CRM_SEND_BACKLOG=1 releases them, after someone has looked at them.
+SEND_BACKLOG = os.getenv("CRM_SEND_BACKLOG", "0").lower() in ("1", "true", "yes")
+HOLD_AGE_S = 3600
 BACKOFF_S = [30, 60, 120, 300, 600, 1200, 1800, 3600]  # then 3600 until MAX_ATTEMPTS
 
 SCHEMA = """
@@ -52,6 +57,10 @@ class Outbox:
         self.lock = threading.Lock()
         self.sink = sink
         self.poll_s = poll_s
+        self.hold_before = 0.0 if SEND_BACKLOG else time.time() - HOLD_AGE_S
+        n = self.held() if sink else 0
+        if n:
+            sys.stderr.write(f"[crm] {n} old rows held, not sent (CRM_SEND_BACKLOG=1 sends them)\n")
         self.stop = threading.Event()
         self.thread: threading.Thread | None = None
         if sink and start_worker:
@@ -83,12 +92,16 @@ class Outbox:
             self.db.commit()
         return True
 
+    def held(self) -> int:
+        with self.lock:
+            return self.db.execute("SELECT COUNT(*) n FROM crm_outbox WHERE done_at IS NULL AND attempts=0 AND created<?", (self.hold_before,)).fetchone()["n"]
+
     # ---------------------------------------------------------------- worker
     def due(self, limit: int = 10) -> list[dict]:
         now = time.time()
         with self.lock:
-            rows = self.db.execute("SELECT * FROM crm_outbox WHERE done_at IS NULL AND next_at<=? AND attempts<? ORDER BY next_at LIMIT ?",
-                                   (now, MAX_ATTEMPTS, limit)).fetchall()
+            rows = self.db.execute("SELECT * FROM crm_outbox WHERE done_at IS NULL AND next_at<=? AND attempts<? AND (attempts>0 OR created>=?) ORDER BY next_at LIMIT ?",
+                                   (now, MAX_ATTEMPTS, self.hold_before, limit)).fetchall()
         return [dict(r) for r in rows]
 
     def process_once(self) -> int:
@@ -129,7 +142,7 @@ class Outbox:
             failed = self.db.execute("SELECT COUNT(*) n FROM crm_outbox WHERE done_at IS NULL AND attempts>=?", (MAX_ATTEMPTS,)).fetchone()["n"]
             done = self.db.execute("SELECT COUNT(*) n FROM crm_outbox WHERE done_at IS NOT NULL").fetchone()["n"]
             last = self.db.execute("SELECT last_error FROM crm_outbox WHERE last_error IS NOT NULL ORDER BY next_at DESC LIMIT 1").fetchone()
-        return {"sink": getattr(self.sink, "name", None), "pending": pending, "failed": failed, "delivered": done, "last_error": last["last_error"] if last else None}
+        return {"sink": getattr(self.sink, "name", None), "pending": pending, "held": self.held(), "failed": failed, "delivered": done, "last_error": last["last_error"] if last else None}
 
     def close(self) -> None:
         self.stop.set()

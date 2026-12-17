@@ -35,9 +35,15 @@
   }
   const sent = () => { cur = ""; clearTimeout(poll); clearTimeout(auto); tell("result", { result: { ok: true } }); };
   const tell = (act, x) => { if (own) { if (act === "fill") own.fill(x.values); if (act === "result") own.result(x.result); if (act === "close") { own.close(true); own = null; } } else side(act, x); };
+  // realtime voice: one thank-you, the one she speaks (its words are the bubble); the card used to write a second one of its own (2026-12-16)
+  function thank(d) {
+    const X = window.__hhS2SX, api = C.rt() && X && X.api;
+    if (api && api.note) api.note("The customer just sent the request form on the screen; it is saved. Do not ask for those details again. Say exactly this and nothing more: \"" + d.say + "\"");
+    else C.after(d).catch(() => {});
+  }
   async function send(v) {
     let r; try { r = await post("/lead/popup", Object.assign({ session_id: C.sid() }, v)); } catch (e) { r = { ok: false, data: {} }; }
-    tell("result", { result: { ok: r.ok && !!r.data.ok, fields: r.data.fields } }); if (r.ok && r.data.ok) { cur = ""; clearTimeout(auto); C.after(r.data).catch(() => {}); }
+    tell("result", { result: { ok: r.ok && !!r.data.ok, fields: r.data.fields } }); if (r.ok && r.data.ok) { cur = ""; clearTimeout(auto); thank(r.data); }
   }
   window.addEventListener("message", (e) => {
     if (e.source !== window.parent || !C.trusted(e)) return; const d = e.data || {};

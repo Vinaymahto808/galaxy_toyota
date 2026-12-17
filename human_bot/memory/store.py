@@ -11,6 +11,7 @@ turns so earlier conversations of the same visitor can be searched by topic.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import sqlite3
@@ -21,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
-DATA_DIR = HERE.parent / "data"
+DATA_DIR = Path(os.getenv("HUMAN_BOT_CONV_DIR") or HERE.parent / "data")      # a test bot keeps its talks apart
 DEFAULT_DB = DATA_DIR / "conversations.sqlite"
 AUDIO_DIR = DATA_DIR / "audio"
 

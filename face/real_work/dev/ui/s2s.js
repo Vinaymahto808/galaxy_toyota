@@ -26,7 +26,7 @@ const SPEAK_HINT = "Speak at most 2 short sentences (under 30 words), the whole 
   "customer: no English sentences): the number or fact they asked " +
   "for first, every number exactly as written (keep 'lagbhag' / 'approx' for estimates). Leave out the rest (on-road charges " +
   "explanation, disclaimers, extra variants) unless they asked for it. If it does not answer what they asked (e.g. prices " +
-  "for a mileage question), say in their language that you will confirm that with the team; never mention data or lookups. A location: its name and phone, not the full address " +
+  "for a mileage question), say in their language that you will confirm that with the team; never mention data or lookups. A location: its name and phone; the address too when they asked for the address, shortened to plot, area and landmark " +
   "(the address and its WhatsApp / Call buttons are on their screen). One short question at most. No filler opener.";
 const PREFETCH = { toyota_answer: 1, kb_search: 1 };   // read-only tools, safe to start before the response is done
 const LAM_VIS = ["C", "B", "D", "C", "E", "H", "C", "B", "F", "D"];   // mouth classes (lam_stage.js VIS) while she speaks
@@ -55,7 +55,9 @@ export async function start(H) {
   // ---- 1. the client secret (our server; the API key stays there) and 2. the card's own mic (echo cancellation on),
   // cloned for the call: asked together (2026-12-09 lag pass: they ran one after the other)
   const C = (DBG.conn = {});
-  const keyP = postJ("/rt/session", { session_id: state.sid, mode: "s2s" }, 12000).then((k) => { C.mint = Math.round(performance.now() - T0); return k; });
+  const askKey = () => postJ("/rt/session", { session_id: state.sid, mode: "s2s" }, 12000);
+  // one refusal (a short network or OpenAI hiccup, 503) used to put the whole conversation on the backup voice: asked once more (2026-12-16)
+  const keyP = askKey().then((k) => k.ok || (k.status && k.status < 500) ? k : new Promise((r) => setTimeout(r, 1500)).then(askKey)).then((k) => { C.mint = Math.round(performance.now() - T0); return k; });
   keyP.catch(() => {});
   const mic = await H.micStream();
   C.mic = Math.round(performance.now() - T0);
@@ -77,14 +79,16 @@ export async function start(H) {
     pc.ontrack = (e) => { if (S.pc === myPc) onTrack(e.streams[0] || new MediaStream([e.track])); };
     pc.onconnectionstatechange = () => {
       if (S.pc === myPc && S.connected && !S.stopped && ["failed", "closed", "disconnected"].includes(myPc.connectionState)) {
-        console.warn("[s2s] call", myPc.connectionState); api.stop(); H.lost();
+        console.warn("[s2s] call", myPc.connectionState);
+        if (myPc.connectionState !== "disconnected") return void redial();
+        setTimeout(() => { if (S.pc === myPc && S.connected && !S.stopped && myPc.connectionState !== "connected") redial(); }, 4000);   // a short network blip heals itself
       }
     };
     const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), ms);
     let r;
     const tS = performance.now();
-    { const v = +key.data.speed || 1; if (S.speed && S.speed !== v) S.paceDue = true; S.speed ||= v; }   // her normal pace comes from the server (0.9); "dheere boliye" goes down from there
+    { const v = +key.data.speed || 1; if (S.speed && S.speed !== v) S.paceDue = true; S.speed ||= v; S.pace0 ||= v; }   // her normal pace comes from the server (0.9); "dheere boliye" goes down from there
     try { r = await fetch(key.data.calls_url, { method: "POST", body: offer.sdp, signal: ctl.signal, headers: { Authorization: "Bearer " + key.data.value, "Content-Type": "application/sdp" } }); }
     finally { clearTimeout(to); }
     C.sdp = Math.round(performance.now() - tS);
@@ -120,6 +124,30 @@ export async function start(H) {
     }
   }
   S.connected = true;
+  // 2026-12-16 thirty minute test: one drop (after 14 min) put the rest of the conversation on the backup voice. The call is dialled again
+  // (the server's prompt carries the open booking), with the last bubbles as its memory; the backup only when that fails three times.
+  async function redial() {
+    if (S.redialing || S.stopped) return;
+    S.redialing = true; S.connected = false; S.responding = false; DBG.redials = (DBG.redials || 0) + 1;
+    if (S.botOn) botEnd(true);
+    try { S.pc.close(); } catch (e) {}
+    for (let n = 0; n < 3 && !S.stopped; n++) {
+      if (n) await new Promise((r) => setTimeout(r, 3000 * n));
+      try {
+        const k = await postJ("/rt/session", { session_id: state.sid, mode: "s2s" }, 12000);
+        if (!k.ok || !k.data || !k.data.value) continue;
+        key = k; const old = S.el; await connectOnce(12000);
+        if (S.stopped) { try { pc.close(); } catch (e) {} return; }
+        try { if (old && old !== S.el) { old.pause(); old.srcObject = null; } } catch (e) {}
+        const log_ = [...document.querySelectorAll("#log .msg")].map((m) => [m.classList.contains("user"), m.textContent.trim()]).filter((m) => m[1].length > 1 && !m[1].startsWith("\u2197")).slice(-10);
+        for (const [u, t] of log_) send({ type: "conversation.item.create", item: { type: "message", role: u ? "user" : "assistant", content: [{ type: u ? "input_text" : "output_text", text: t.slice(0, 600) }] } });
+        S.connected = true; S.redialing = false; S.deafMs = 0; S.evAt = performance.now(); setPace();
+        if (log_.length && log_[log_.length - 1][0]) send({ type: "response.create" });      // they asked while the line was down
+        log("call dialled again"); return;
+      } catch (e) { console.warn("[s2s] redial", n + 1, String((e && e.message) || e).slice(0, 120)); try { pc.close(); } catch (e2) {} }
+    }
+    if (!S.stopped) { api.stop(); H.lost(); }
+  }
   C.total = Math.round(performance.now() - T0);
   log("connected in", C.total, "ms (mint", C.mint, "sdp", C.sdp, "dc", C.dc + "), model", key.data.model, "voice", key.data.voice);
   DBG.model = key.data.model;
@@ -289,10 +317,10 @@ export async function start(H) {
         note: "The lookup failed this once (slow network). Say one short line that the connection is slow and ask them to " +
               "ask again in a moment. Do not say the team will confirm it, do not guess; next time call toyota_answer as usual." };
       // 2026-12-12: the answer exists as a HeyGen take of her saying exactly this -> the card says it, the model stays quiet
-      if (c.name === "toyota_answer" && out.answer && !out.exact && S.userN === userN && H.sayLib) {
+      if (c.name === "toyota_answer" && out.answer && !out.exact && S.userN === userN && H.sayLib && !slowed()) {
         let said = null; try { said = H.sayLib(out.answer, (() => { try { return JSON.parse(c.arguments).question || ""; } catch (e) { return ""; } })()); } catch (e) {}
         if (said) { H.typing(false); S.waiting = false; turn("assistant", said); out = { answer: said, source: out.source, said_on_screen: true,
-          note: "This exact answer was already spoken to the customer in your voice. Say nothing now; wait for the customer." }; }
+          note: "This exact answer was already spoken to the customer in your voice. Say nothing now; wait for the customer. If they ask it again later, call toyota_answer again and answer." }; }
       }
       // 2026-12-09 real-mic test: she read the data answers word for word (14-16 s, disclaimers and the follow-up
       // question included; 4 of 10 answers ran into the next question). The model follows this next to the answer.
@@ -370,6 +398,8 @@ export async function start(H) {
     const was = S.speed || 1; S.speed = FASTER.test(t) && !/mat|nahi|na\b/i.test(t) ? Math.min(1.1, was + 0.15) : SLOWER.test(t) ? Math.max(0.7, was - 0.15) : was;
     if (S.speed !== was) { S.paceDue = true; DBG.speed = S.speed; if (!S.responding && !S.botOn) setPace(); }
   }
+  // "dheere boliye": the filmed takes run at the normal pace (2026-12-16: Fortuner's price came fast again right after), so she speaks it herself
+  function slowed() { return !!S.pace0 && (S.speed || S.pace0) < S.pace0 - 0.01; }
   function setPace() { if (!S.paceDue) return; S.paceDue = false; send({ type: "session.update", session: { type: "realtime", audio: { output: { speed: +S.speed.toFixed(2) } } } }); }
   /* 2026-12-16 owner "Neha switches to English by herself": the server keeps ONE language for the talk (llm/talklang.py); the model is told it when it is
      first known, when the customer changes it, and again every 6 turns (old turns drop out of a long call); every tool result carries it too. */
